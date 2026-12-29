@@ -5,6 +5,7 @@ import { addDays, lastDays, monthGrid } from './dates'
 import { describeDay, levelOf, QUESTIONS, scaleOf } from './describe'
 import { formatMinutes } from './duration'
 import { findInsights, usual } from './insights'
+import { radii, step, type Ball } from './pile'
 import { emptyDay } from './store'
 
 const dates = lastDays('2026-12-28', 12)
@@ -73,5 +74,22 @@ describe('workouts', () => {
   it('draws a route with north at the top', () => {
     const { start, end } = routePath([[10, 20], [10.01, 20]], 100, 100, 10)
     expect([start, end]).toEqual([[50, 90], [50, 10]])
+  })
+  it('knows how far along the route a point is', () => {
+    expect(routePath([[0, 0], [0, 1], [0, 4]], 100, 100, 10).along.map((v) => Number(v.toFixed(2)))).toEqual([0, 0.25, 1])
+  })
+  it('lets a pile come to rest inside its box, without overlaps', () => {
+    const sizes = radii(Array.from({ length: 34 }, (_, i) => 15 + ((i * 37) % 160)), 358, 230)
+    const balls: Ball[] = sizes.map((r, i) => ({ id: String(i), x: 40 + ((i * 61) % 270), y: -i * 40, px: 40 + ((i * 61) % 270), py: -i * 40, r, goal: r, turn: 0 }))
+    let steps = 0
+    for (let calm = 0; calm < 20 && steps < 3000; steps++) calm = step(balls, 358, 230, null) < 0.06 ? calm + 1 : 0
+    expect(steps).toBeLessThan(1200)
+    for (const [i, a] of balls.entries()) {
+      expect(a.x - a.r).toBeGreaterThan(-0.01)
+      expect(a.x + a.r).toBeLessThan(358.01)
+      expect(a.y + a.r).toBeLessThan(230.01)
+      expect(a.y - a.r).toBeGreaterThan(0)
+      for (const b of balls.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan((a.r + b.r) * 0.93)
+    }
   })
 })

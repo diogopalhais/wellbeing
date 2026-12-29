@@ -4,9 +4,9 @@
 
 <a href="https://github.com/diogopalhais/wellbeing/actions/workflows/ci.yml"><img alt="CI status" src="https://shieldcn.dev/github/ci/diogopalhais/wellbeing.svg?workflow=ci.yml&mode=dark&variant=secondary"></a> <a href="LICENSE"><img alt="MIT license" src="https://shieldcn.dev/github/license/diogopalhais/wellbeing.svg?mode=dark&variant=secondary"></a> <a href="docs/deployment.md"><img alt="Self-hosted" src="https://shieldcn.dev/badge/self--hosted-1%20person.svg?mode=dark&variant=secondary"></a>
 
-A private wellbeing tracker for one person, on your own server. You record mood, energy, stress, sleep quality, habits and a note. Sleep, exercise, steps, heart values and workouts come from Apple Health. The app then shows how they relate.
+A private wellbeing tracker for one person, on your own server. You record mood, energy, stress, sleep quality, habits and a note. Sleep, exercise, steps, heart values and workouts come from Apple Health. The app then shows how they relate: a calendar with your moods and workouts, a pile of workouts to play with, and charts to explore with a finger.
 
-<img alt="A day with its shape and answers, the calendar of a month, and the charts, with invented data" src="docs/screenshots.png">
+<img alt="The calendar of a month with moods and workouts, the pile of workouts, and a chart with the values of one day, with invented data" src="docs/screenshots.png">
 
 ## Try it
 
@@ -77,7 +77,9 @@ Health export ─▶ read in the browser
 - Each day is a shape with two eyes. Mood sets the outline and the colour, energy opens the eyes, stress makes the edge uneven, and bad sleep makes the eyelids heavy.
 - The outline changes together with the colour, so you can read it without seeing colour.
 - Red is not used, because it suggests a warning. The scale goes from purple, through blue and green, to yellow.
-- The calendar shows one measure at a time. All four in one small shape are too hard to read.
+- The calendar shows one answer at a time, because all four in one small shape are too hard to read. The workouts are stickers on each day. Tap a face or a sport to highlight its days.
+- **Each sport and each measure has one colour,** the same on every screen. The icon always says the same, so nothing depends on colour alone.
+- **Pictures before sentences.** Each workout is a ball in a pile, and a longer one is larger. Trends has one chart, and the values of all measures follow your finger. With reduced motion, nothing falls or travels.
 - Animations stop when the device asks for reduced motion.
 
 ### Apple Health

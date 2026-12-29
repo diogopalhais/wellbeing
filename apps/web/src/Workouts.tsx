@@ -1,131 +1,126 @@
 import type { State, Workout } from '@wellbeing/api/types'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { ChevronLeft, Flame, Gauge, Heart, HeartPulse, Mountain, Route as RouteIcon, Timer, type LucideIcon } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { Badge, SportBadge } from './Badge'
 import { addDays, formatDate } from './dates'
 import { formatMinutes } from './duration'
-import { MOOD_COLOURS } from './shape'
 import type { Store } from './store'
 import { formatDistance, kindOf, routePath, speedOf, summarise, weekOf } from './activity'
+import { WorkoutPile } from './WorkoutPile'
 
 const WEEKS = 12
-const PAGE = 30
+const PAGE = 20
 const shortDay = (date: string) => formatDate(date, { day: 'numeric', month: 'short' })
 
 export function Workouts({ state, today }: { state: State; today: string }) {
   const thisWeek = weekOf(today)
-  const [week, setWeek] = useState(thisWeek)
-  const [type, setType] = useState('')
+  const [week, setWeek] = useState<string | null>(null)
+  const [type, setType] = useState<string | null>(null)
   const [shown, setShown] = useState(PAGE)
-  const types = useMemo(() => summarise(state.workouts).types, [state.workouts])
-  const list = type ? state.workouts.filter((w) => w.type === type) : state.workouts
+  const types = useMemo(() => summarise(state.workouts).types.sort((a, b) => b.count - a.count), [state.workouts])
+  const list = useMemo(
+    () => state.workouts.filter((w) => (!type || w.type === type) && (!week || weekOf(w.date) === week)),
+    [state.workouts, type, week],
+  )
+  const first = addDays(thisWeek, (1 - WEEKS) * 7)
+  const piled = useMemo(() => list.filter((w) => w.date >= first), [list, first])
 
   if (!state.workouts.length) {
     return (
       <div className="workouts">
         <h1>Workouts</h1>
-        <p className="secondary">Your workouts appear here after you import them. In the Health app, tap your picture, then Export All Health Data.</p>
+        <p className="secondary">No workouts yet.</p>
+        <a className="soft wide" href="#health">
+          Connect Apple Health
+        </a>
       </div>
     )
   }
   return (
     <div className="workouts">
       <h1>Workouts</h1>
-      <Week workouts={state.workouts} week={week} thisWeek={thisWeek} onWeek={setWeek} />
-      <section className="card" aria-labelledby="all-title">
-        <header className="card-header">
-          <h2 id="all-title">All workouts</h2>
-          <select
-            aria-label="Type of workout"
-            value={type}
-            onChange={(e) => {
-              setType(e.target.value)
-              setShown(PAGE)
-            }}
-          >
-            <option value="">All types</option>
-            {types.map((t) => (
-              <option key={t.type} value={t.type}>
-                {kindOf(t.type).name} ({t.count})
-              </option>
-            ))}
-          </select>
+      <ul className="sports" aria-label="Type of workout">
+        {types.map((t) => (
+          <li key={t.type}>
+            <button
+              aria-pressed={type === t.type}
+              aria-label={kindOf(t.type).name}
+              onClick={() => {
+                setType(type === t.type ? null : t.type)
+                setShown(PAGE)
+              }}
+            >
+              <SportBadge type={t.type} size={32} />
+              {type === t.type && <span>{kindOf(t.type).name}</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <section className="card pile-card" aria-labelledby="pile-title">
+        <header aria-live="polite">
+          <h2 id="pile-title">{week === null ? `${WEEKS} weeks` : week === thisWeek ? 'This week' : `${shortDay(week)} – ${shortDay(addDays(week, 6))}`}</h2>
+          <p className="week-total">{formatMinutes(piled.reduce((sum, w) => sum + w.minutes, 0))}</p>
         </header>
-        <WorkoutList workouts={list.slice(0, shown)} withDate />
-        {list.length > shown && (
-          <button className="soft wide" onClick={() => setShown(shown + PAGE)}>
-            Show more
-          </button>
-        )}
+        <WorkoutPile workouts={piled} />
+        <WeekBars workouts={state.workouts} type={type} first={first} week={week} onWeek={(w) => { setWeek(w); setShown(PAGE) }} />
       </section>
+      {list.length > 0 && (
+        <section className="card" aria-label={week ? 'Workouts of this week' : 'All workouts'}>
+          <WorkoutList workouts={list.slice(0, shown)} withDate />
+          {list.length > shown && (
+            <button className="soft wide" onClick={() => setShown(shown + PAGE)}>
+              Show more
+            </button>
+          )}
+        </section>
+      )}
     </div>
   )
 }
 
-interface WeekProps {
+interface WeekBarsProps {
   workouts: Workout[]
-  week: string
-  thisWeek: string
-  onWeek: (week: string) => void
+  type: string | null
+  first: string
+  week: string | null
+  onWeek: (week: string | null) => void
 }
 
-/** The weekly summary. The bars show the time of each week, and select it. */
-function Week({ workouts, week, thisWeek, onWeek }: WeekProps) {
-  const weeks = Array.from({ length: WEEKS }, (_, i) => addDays(thisWeek, (i - WEEKS + 1) * 7))
-  const summaries = useMemo(() => {
-    const groups = new Map<string, Workout[]>()
-    for (const w of workouts) groups.set(weekOf(w.date), [...(groups.get(weekOf(w.date)) ?? []), w])
-    return (start: string) => summarise(groups.get(start) ?? [])
-  }, [workouts])
-  const current = summaries(week)
-  const before = summaries(addDays(week, -7))
-  const longest = Math.max(1, ...weeks.map((w) => summaries(w).minutes))
-  const title = week === thisWeek ? 'This week' : week === addDays(thisWeek, -7) ? 'Last week' : `${shortDay(week)} – ${shortDay(addDays(week, 6))}`
-  const difference = Math.round(current.minutes - before.minutes)
-  const [main] = current.types
-
+/** The time of each week in the colours of its sports. A tap shows one week, and a second tap shows all again. */
+function WeekBars({ workouts, type, first, week, onWeek }: WeekBarsProps) {
+  const weeks = useMemo(
+    () =>
+      Array.from({ length: WEEKS }, (_, i) => {
+        const start = addDays(first, i * 7)
+        return { start, ...summarise(workouts.filter((w) => weekOf(w.date) === start && (!type || w.type === type))) }
+      }),
+    [workouts, type, first],
+  )
+  const longest = Math.max(1, ...weeks.map((w) => w.minutes))
   return (
-    <section className="card week-summary" aria-labelledby="week-title">
-      <h2 id="week-title">{title}</h2>
-      <div aria-live="polite">
-        <p className="week-total">{current.count ? formatMinutes(current.minutes) : 'No workouts'}</p>
-        <p className="secondary">
-          {current.count > 0 && `${current.count === 1 ? '1 workout' : `${current.count} workouts`}${current.types.length > 1 ? `, mostly ${kindOf(main.type).activity}` : ''}. `}
-          {Math.abs(difference) < 10 ? 'About the same time as the week before.' : `${formatMinutes(Math.abs(difference))} ${difference > 0 ? 'more' : 'less'} than ${week === thisWeek ? 'last week' : 'the week before'}.`}
-        </p>
-      </div>
+    <>
       <div className="week-bars" role="group" aria-label="Week">
-        {weeks.map((w) => {
-          const s = summaries(w)
-          return (
-            <button key={w} aria-pressed={w === week} aria-label={`Week from ${formatDate(w, { day: 'numeric', month: 'long' })}: ${s.count ? formatMinutes(s.minutes) : 'no workouts'}`} onClick={() => onWeek(w)}>
-              <span style={{ height: `${(s.minutes / longest) * 100}%` }} />
-            </button>
-          )
-        })}
+        {weeks.map((w) => (
+          <button
+            key={w.start}
+            aria-pressed={w.start === week}
+            className={week && w.start !== week ? 'faded' : undefined}
+            aria-label={`Week from ${formatDate(w.start, { day: 'numeric', month: 'long' })}: ${w.count ? formatMinutes(w.minutes) : 'no workouts'}`}
+            onClick={() => onWeek(w.start === week ? null : w.start)}
+          >
+            <span style={{ height: `${(w.minutes / longest) * 100}%` }}>
+              {w.types.map((t) => (
+                <i key={t.type} style={{ flexGrow: t.minutes, background: kindOf(t.type).colour }} />
+              ))}
+            </span>
+          </button>
+        ))}
       </div>
       <div className="x-axis" aria-hidden>
-        <span>{shortDay(weeks[0])}</span>
+        <span>{shortDay(first)}</span>
         <span>This week</span>
       </div>
-      {current.count > 0 && (
-        <ul className="week-types">
-          {current.types.map((t) => {
-            const { name, Icon } = kindOf(t.type)
-            return (
-              <li key={t.type}>
-                <Icon aria-hidden />
-                <span>
-                  {name}
-                  {t.count > 1 && <span className="hint"> × {t.count}</span>}
-                </span>
-                <span className="hint">{t.km > 0 && formatDistance(t.km)}</span>
-                <span>{formatMinutes(t.minutes)}</span>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </section>
+    </>
   )
 }
 
@@ -133,20 +128,19 @@ export function WorkoutList({ workouts, withDate }: { workouts: Workout[]; withD
   return (
     <ul className="workout-list">
       {workouts.map((w) => {
-        const { name, Icon } = kindOf(w.type)
+        const { name } = kindOf(w.type)
         return (
           <li key={w.id}>
             <a href={`#workout/${w.id}`}>
-              <Icon aria-hidden />
+              <SportBadge type={w.type} size={36} />
               <span>
                 {name}
-                <span className="hint">{withDate ? formatDate(w.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : w.time}</span>
+                <span className="hint">{withDate ? formatDate(w.date, { weekday: 'short', day: 'numeric', month: 'short', ...(w.date.slice(0, 4) !== String(new Date().getFullYear()) && { year: 'numeric' }) }) : w.time}</span>
               </span>
               <span>
                 {formatMinutes(w.minutes)}
                 <span className="hint">{w.distanceKm ? formatDistance(w.distanceKm) : w.averageHeartRate && `${w.averageHeartRate}\u00a0bpm`}</span>
               </span>
-              <ChevronRight aria-hidden />
             </a>
           </li>
         )
@@ -168,16 +162,17 @@ export function WorkoutPage({ store, state, id }: { store: Store; state: State; 
     )
   }
   const { name } = kindOf(workout.type)
-  const mood = state.days.find((d) => d.date === workout.date)?.mood ?? null
+  const speed = speedOf(workout)
   const facts = [
-    ['Time', formatMinutes(workout.minutes)],
-    ['Distance', workout.distanceKm && formatDistance(workout.distanceKm)],
-    [speedOf(workout)?.label, speedOf(workout)?.value],
-    ['Average heart rate', workout.averageHeartRate && `${workout.averageHeartRate}\u00a0bpm`],
-    ['Highest heart rate', workout.maxHeartRate && `${workout.maxHeartRate}\u00a0bpm`],
-    ['Active calories', workout.calories && `${new Intl.NumberFormat().format(workout.calories)}\u00a0kcal`],
-    ['Climb', workout.climbM && `${workout.climbM}\u00a0m`],
-  ].filter((f): f is [string, string] => Boolean(f[0] && f[1]))
+    [Timer, 'Time', formatMinutes(workout.minutes), 'var(--violet)'],
+    // With a route, the distance is under the route.
+    [RouteIcon, 'Distance', !workout.hasRoute && workout.distanceKm && formatDistance(workout.distanceKm), 'var(--teal)'],
+    [Gauge, speed?.label.replace('Average ', ''), speed?.value, 'var(--blue)'],
+    [Heart, 'Average', workout.averageHeartRate && `${workout.averageHeartRate}\u00a0bpm`, 'var(--pink)'],
+    [HeartPulse, 'Highest', workout.maxHeartRate && `${workout.maxHeartRate}\u00a0bpm`, 'var(--pink)'],
+    [Flame, 'Calories', workout.calories && `${new Intl.NumberFormat().format(workout.calories)}\u00a0kcal`, 'var(--orange)'],
+    [Mountain, 'Climb', workout.climbM && `${workout.climbM}\u00a0m`, 'var(--green)'],
+  ].filter((f): f is [LucideIcon, string, string, string] => Boolean(f[1] && f[2]))
 
   return (
     <div className="workouts">
@@ -185,7 +180,7 @@ export function WorkoutPage({ store, state, id }: { store: Store; state: State; 
         <div>
           <h1>{name}</h1>
           <p className="secondary">
-            {formatDate(workout.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, {workout.time}
+            {formatDate(workout.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}, {workout.time}
             {workout.indoor && ' · Indoor'}
           </p>
         </div>
@@ -193,17 +188,16 @@ export function WorkoutPage({ store, state, id }: { store: Store; state: State; 
           <ChevronLeft aria-hidden />
         </a>
       </header>
-      {workout.hasRoute && <Route key={id} store={store} id={id} name={name} mood={mood} />}
-      <section className="card facts" aria-label="Figures">
-        <dl>
-          {facts.map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+      {workout.hasRoute && <Route key={id} store={store} workout={workout} />}
+      <dl className="facts" aria-label="Figures">
+        {facts.map(([Icon, label, value, tint]) => (
+          <div key={label} className="card">
+            <Badge Icon={Icon} colour={tint} size={28} />
+            <dd>{value}</dd>
+            <dt>{label === 'Average' || label === 'Highest' ? <><span className="visually-hidden">Heart rate, </span>{label}</> : label[0].toUpperCase() + label.slice(1)}</dt>
+          </div>
+        ))}
+      </dl>
       {workout.zones && <Zones zones={workout.zones} />}
       <a className="quiet" href={`#day/${workout.date}`}>
         See this day
@@ -214,11 +208,19 @@ export function WorkoutPage({ store, state, id }: { store: Store; state: State; 
 
 const BOX = { width: 640, height: 480 }
 
-/** The route as a line, without a street map, so no map company receives the location. */
-function Route({ store, id, name, mood }: { store: Store; id: string; name: string; mood: number | null }) {
+/**
+ * The route as a line, without a street map, so no map company receives the location.
+ * A sticker travels along it once, and then follows the finger.
+ */
+function Route({ store, workout }: { store: Store; workout: Workout }) {
   const { workoutRoute } = store
+  const { id, type, distanceKm } = workout
+  const { name, colour, Icon } = kindOf(type)
   const [route, setRoute] = useState<[number, number][] | null>(null)
   const [failed, setFailed] = useState(false)
+  /** How far along the route, from 0 to 1. */
+  const [at, setAt] = useState(0)
+  const travel = useRef(0)
   useEffect(() => {
     let active = true
     workoutRoute(id).then(
@@ -231,28 +233,78 @@ function Route({ store, id, name, mood }: { store: Store; id: string; name: stri
   }, [workoutRoute, id])
   const line = useMemo(() => (route && route.length > 1 ? routePath(route, BOX.width, BOX.height, 48) : null), [route])
 
-  // On a loop the two marks would cover each other, so it gets one.
-  const isLoop = line !== null && Math.hypot(line.end[0] - line.start[0], line.end[1] - line.start[1]) < 24
-  const marks = isLoop ? 'The dot is the start and the end.' : 'The ring is the start, the dot is the end.'
+  useEffect(() => {
+    if (!line) return
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return setAt(1)
+    const start = performance.now()
+    const tick = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - start) / 1600))
+      setAt(1 - (1 - t) ** 3)
+      if (t < 1) travel.current = requestAnimationFrame(tick)
+    }
+    travel.current = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(travel.current)
+  }, [line])
+
+  const move = (next: number) => {
+    cancelAnimationFrame(travel.current)
+    setAt(Math.min(1, Math.max(0, next)))
+  }
+  const onPointer = (e: PointerEvent<SVGSVGElement>) => {
+    if (!line || (e.type === 'pointermove' && e.pointerType === 'mouse' && !e.buttons)) return
+    const box = e.currentTarget.getBoundingClientRect()
+    const [x, y] = [((e.clientX - box.x) / box.width) * BOX.width, ((e.clientY - box.y) / box.height) * BOX.height]
+    let best = 0
+    let least = Infinity
+    line.points.forEach(([px, py], i) => {
+      const d = Math.hypot(px - x, py - y)
+      if (d < least) [best, least] = [i, d]
+    })
+    move(line.along[best])
+  }
+  const onKey = (e: KeyboardEvent) => {
+    const change = { ArrowLeft: -0.02, ArrowDown: -0.02, ArrowRight: 0.02, ArrowUp: 0.02, Home: -1, End: 1 }[e.key]
+    if (change === undefined) return
+    e.preventDefault()
+    move(at + change)
+  }
+  const index = line ? Math.max(0, line.along.findIndex((v) => v >= at - 1e-9)) : 0
+  const point = line?.points[index]
+  const reading = distanceKm ? formatDistance(at * distanceKm) : `${Math.round(at * 100)}%`
 
   return (
-    <figure className="card route" style={mood === null ? undefined : { color: MOOD_COLOURS[mood - 1] }}>
-      <svg viewBox={`0 0 ${BOX.width} ${BOX.height}`} role="img" aria-label={`Route of the ${name.toLowerCase()}, north at the top`}>
-        {line && (
+    <figure className="card route" style={{ color: colour }}>
+      <svg
+        viewBox={`0 0 ${BOX.width} ${BOX.height}`}
+        role="slider"
+        tabIndex={0}
+        aria-label={`Route of the ${name.toLowerCase()}, north at the top`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(at * 100)}
+        aria-valuetext={reading}
+        onPointerDown={onPointer}
+        onPointerMove={onPointer}
+        onKeyDown={onKey}
+      >
+        {line && point && (
           <>
-            <path d={line.d} pathLength={1} />
-            {!isLoop && <circle className="route-start" cx={line.start[0]} cy={line.start[1]} r={9} />}
-            <circle className="route-end" cx={line.end[0]} cy={line.end[1]} r={9} />
+            <path className="route-all" d={line.d} />
+            <path d={line.d} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - at} />
+            <circle className="route-start" cx={line.start[0]} cy={line.start[1]} r={8} />
+            <g className="rider" transform={`translate(${point[0]} ${point[1]})`}>
+              <circle r={27} />
+              <Icon x={-15} y={-15} width={30} height={30} />
+            </g>
           </>
         )}
       </svg>
-      <figcaption className="hint">
-        {failed ? 'The route did not load. Open this page again to try once more.' : `${marks}${mood === null ? '' : ' The colour is your mood that day.'}`}
-      </figcaption>
+      <figcaption>{failed ? <span className="hint">The route did not load. Open this page again.</span> : line && reading}</figcaption>
     </figure>
   )
 }
 
+const ZONE_COLOURS = ['var(--blue)', 'var(--teal)', 'var(--green)', 'var(--yellow)', 'var(--orange)', 'var(--pink)']
 const ZONES = ['Easy', 'Light', 'Moderate', 'Hard', 'Very hard']
 
 function Zones({ zones }: { zones: number[] }) {
@@ -265,7 +317,7 @@ function Zones({ zones }: { zones: number[] }) {
           <li key={i}>
             <span>{zones.length === ZONES.length ? ZONES[i] : `Zone ${i + 1}`}</span>
             <span className="meter" aria-hidden>
-              <span style={{ width: `${(minutes / longest) * 100}%` }} />
+              <span style={{ width: `${(minutes / longest) * 100}%`, background: ZONE_COLOURS[i] }} />
             </span>
             <span>{formatMinutes(minutes)}</span>
           </li>

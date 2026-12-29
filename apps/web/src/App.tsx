@@ -87,9 +87,9 @@ function Tracker({ token, onSignedOut, onSignOut }: { token: string; onSignedOut
   return (
     <div className="app">
       <nav className="tabs" aria-label="Main">
-        {TABS.map(({ route, label, Icon }) => (
+        {TABS.map(({ route, label, Icon, colour }) => (
           <a key={label} href={`#${route}`} aria-current={tabOf(view) === route ? 'page' : undefined}>
-            <Icon aria-hidden />
+            <Icon aria-hidden style={{ color: colour }} />
             {label}
           </a>
         ))}
@@ -98,7 +98,7 @@ function Tracker({ token, onSignedOut, onSignOut }: { token: string; onSignedOut
           Settings
         </button>
       </nav>
-      <main className="view" key={view === 'day' ? '' : `${view}${view === 'workout' ? param : ''}`}>
+      <main className="view" key={view === 'day' ? '' : `${view}${param}`}>
         <SaveNotice store={store} />
         {view === 'health' ? (
           <Health store={store} />
@@ -109,7 +109,7 @@ function Tracker({ token, onSignedOut, onSignOut }: { token: string; onSignedOut
         ) : view === 'history' ? (
           <History state={state} today={now} onDate={openDate} />
         ) : view === 'trends' ? (
-          <Trends state={state} today={now} />
+          <Trends state={state} today={now} start={param} />
         ) : (
           <Today store={store} state={state} date={date} today={now} onDate={openDate} onSettings={openSettings} />
         )}
@@ -122,10 +122,10 @@ function Tracker({ token, onSignedOut, onSignOut }: { token: string; onSignedOut
 }
 
 const TABS = [
-  { route: '', label: 'Today', Icon: Sun },
-  { route: 'history', label: 'History', Icon: CalendarDays },
-  { route: 'workouts', label: 'Workouts', Icon: Dumbbell },
-  { route: 'trends', label: 'Trends', Icon: ChartNoAxesColumn },
+  { route: '', label: 'Today', Icon: Sun, colour: 'var(--yellow)' },
+  { route: 'history', label: 'History', Icon: CalendarDays, colour: 'var(--teal)' },
+  { route: 'workouts', label: 'Workouts', Icon: Dumbbell, colour: 'var(--orange)' },
+  { route: 'trends', label: 'Trends', Icon: ChartNoAxesColumn, colour: 'var(--violet)' },
 ]
 
 const VIEWS = ['history', 'trends', 'health', 'workouts']
@@ -145,7 +145,7 @@ function useRoute(): [string, string] {
   }, [hash])
   const [view = '', param = ''] = hash.split('/')
   if (view === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(param) && !Number.isNaN(Date.parse(param))) return [view, param]
-  if (view === 'workout') return [view, param]
+  if (view === 'workout' || view === 'trends') return [view, param]
   return [VIEWS.includes(view) ? view : '', '']
 }
 
