@@ -1,0 +1,24 @@
+{
+  "name": "wellbeing",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.29.3",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @wellbeing/web --filter @wellbeing/api dev",
+    "build": "pnpm --filter @wellbeing/web build",
+    "phone": "node apps/api/scripts/phone.mjs",
+    "sample": "node apps/api/scripts/sample.mjs",
+    "test": "vitest run",
+    "import-health": "node apps/api/scripts/import-health.mjs",
+    "typecheck": "pnpm -r typecheck",
+    "deploy:web": "node scripts/deploy-web.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "license": "MIT"
+}

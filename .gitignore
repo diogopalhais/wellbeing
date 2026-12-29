@@ -1,0 +1,18 @@
+node_modules
+dist
+.wrangler
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+
+# Personal data: the database, the Shortcut with its token, and Health exports
+data/
+*.sqlite*
+.phone/
+*.shortcut
+*.zip
+*.gpx
+export*.xml
+.dev.vars

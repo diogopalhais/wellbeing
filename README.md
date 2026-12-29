@@ -1,0 +1,99 @@
+# Wellbeing
+
+<a href="https://github.com/diogopalhais/wellbeing/actions/workflows/ci.yml"><img alt="CI status" src="https://shieldcn.dev/github/ci/diogopalhais/wellbeing.svg?workflow=ci.yml&variant=secondary&mode=dark"></a> <a href="LICENSE"><img alt="MIT license" src="https://shieldcn.dev/github/license/diogopalhais/wellbeing.svg?variant=secondary&mode=dark"></a> <a href="docs/deployment.md"><img alt="Self-hosted" src="https://shieldcn.dev/badge/self--hosted-1%20person.svg?variant=secondary&mode=dark"></a>
+
+A private wellbeing tracker for one person, on your own server. You record mood, energy, stress, sleep quality, habits and a note. Sleep, exercise, steps, heart values and workouts come from Apple Health. The app then shows how they relate.
+
+<img alt="A day with its shape and answers, the calendar of a month, and the charts, with invented data" src="docs/screenshots.png">
+
+## Try it
+
+You need Node.js 24 and pnpm.
+
+```bash
+pnpm install
+pnpm sample   # adds 80 days of invented data and replaces what is there
+pnpm dev      # http://localhost:5174, access token: dev
+```
+
+`pnpm sample clear` empties the local database. `pnpm test` and `pnpm typecheck` check the code.
+
+## Use it yourself
+
+1. [Deploy your own copy](docs/deployment.md): the API on Coolify, the web app on Cloudflare.
+2. [Send your Apple Health data](docs/apple-health.md): an iPhone Shortcut for new data, and one import for your history.
+
+Your copy needs no change in the code. The addresses and tokens are settings.
+
+## How it works
+
+```text
+iPhone Shortcut ──┐
+                  ├─ HEALTH_TOKEN ─▶ API (Hono, Node.js) ─▶ one SQLite file
+Health export ────┘                       ▲
+Web app (static, React) ── APP_TOKEN ─────┘
+```
+
+- `apps/web`: the web app
+- `apps/api`: the API, the database migrations and the Apple Health scripts
+
+## Decisions
+
+### One person
+
+- **No accounts.** There is one user, so there is no sign-up, no password and no list of users. For a second person, deploy a second copy.
+- **Two tokens.** `APP_TOKEN` can read and change everything. `HEALTH_TOKEN` can only add Apple Health data, so a person who takes it from the Shortcut cannot read anything.
+- **No limit on attempts.** The API starts in production only with two different tokens of 32 characters or more, which nobody can guess.
+- **SQLite.** One person writes a few times a day. One file needs no database server and no password, and is simple to copy.
+
+### Static web app, separate API
+
+- The web app is only files, so it needs no server and has no secrets in it.
+- The API accepts browser requests only from the addresses in `CORS_ORIGINS`. The web app may contact only itself and the API.
+- Node.js runs the TypeScript files directly, so the API has no build step.
+- Changes appear at once. The browser keeps the unsent ones and sends them when the connection returns. Every change is safe to send twice.
+
+### A day is a shape
+
+- Each day is a shape with two eyes. Mood sets the outline and the colour, energy opens the eyes, stress makes the edge uneven, and bad sleep makes the eyelids heavy.
+- The outline changes together with the colour, so you can read it without seeing colour.
+- Red is not used, because it suggests a warning. The scale goes from purple, through blue and green, to yellow.
+- The calendar shows one measure at a time. All four in one small shape are too hard to read.
+- Animations stop when the device asks for reduced motion.
+
+### Apple Health
+
+- **A Shortcut, because a web page cannot read Apple Health.** A separate iPhone app would need Xcode and a paid developer account, or a new installation every 7 days.
+- **You start it yourself.** Health is locked while the iPhone is locked, so a Shortcut at a fixed time often fails. It sends the last 7 days each time, so a missed run repairs itself.
+- **Health data is read-only in the app.** Apple Health is the only source, so the two can never disagree. How well you slept stays a question, because Health does not know it.
+- **You can see what arrived.** The Apple Health page shows the received lines and explains data that it cannot read.
+- **A night belongs to the day you wake up.** It runs from 18:00 to 18:00. Time awake in bed does not count.
+- **Two devices count once.** An iPhone and a Watch both record the same walk. Where their entries overlap, only the higher one counts, so totals can differ a little from the Health app.
+
+### Workouts and routes
+
+- Workouts and GPS routes come from the file that the Health app exports.
+- The import runs on your computer. It sends one value for each day, the workouts and the routes. The export itself never leaves your computer.
+- Routes are drawn as a line without a street map, so no map company learns where you live. The line has the colour of your mood that day.
+- The import removes route points that change the line by less than 4 metres.
+
+### Patterns
+
+- A pattern appears only with enough days on both sides and a clear difference. The app says that a pattern does not prove a cause.
+- “Usual” is the average of the 30 days before.
+
+## Constraints
+
+- **Shortcuts cannot read workouts or routes.** New ones need a new export from the Health app.
+- **Large amounts of data need a permission.** Turn on “Allow Sharing Large Amounts of Data” for Shortcuts. A week of sleep from an Apple Watch is about 250 entries.
+- **Shortcuts stops at a type without data.** The types before it have already arrived.
+- **The Shortcut must be made on a Mac,** because Apple signs it there. It then runs on the iPhone.
+- **Sleep stages are known in English and Portuguese.** Shortcuts sends them in the language of the iPhone. You can add another language in `sleepKind` in `apps/api/src/health.ts`.
+- **Days follow one time zone in the history import,** the one of your computer. Workouts use the time zone where they took place.
+- **Run one copy of the API,** because the database is one file.
+- **The database is not encrypted.** Someone with access to your server can read it.
+- **It is not a medical device.** It gives no advice and no diagnosis.
+
+## License
+
+[MIT](LICENSE)

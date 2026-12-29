@@ -1,0 +1,28 @@
+# Publishes the web app to Cloudflare. It does nothing until the secrets in docs/deployment.md are set.
+name: Deploy web
+on:
+  push:
+    branches: [main]
+    paths: [apps/web/**, apps/api/src/types.ts, pnpm-lock.yaml, scripts/deploy-web.mjs, .github/workflows/deploy-web.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: deploy-web
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      VITE_API_URL: ${{ vars.VITE_API_URL }}
+      WEB_DOMAIN: ${{ vars.WEB_DOMAIN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - if: env.CLOUDFLARE_API_TOKEN != ''
+        run: pnpm deploy:web

@@ -1,0 +1,19 @@
+# The API for Coolify (Docker Compose) or any other host with Docker.
+# Coolify gives these variables to the container, and adds the domain and the certificate to port 3000.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      APP_TOKEN: ${APP_TOKEN}
+      HEALTH_TOKEN: ${HEALTH_TOKEN}
+      CORS_ORIGINS: ${CORS_ORIGINS}
+    expose:
+      - "3000"
+    volumes:
+      - data:/data
+
+volumes:
+  data:
