@@ -33,7 +33,7 @@ Your copy needs no change in the code. The addresses and tokens are settings.
 
 [**Wellbeing Sync**](https://github.com/diogopalhais/wellbeing/raw/main/apps/web/public/Wellbeing%20Sync.shortcut) is ready to use. It holds no address and no token. Your copy of the app also offers it, on the Apple Health page.
 
-1. Install the free app [Actions](https://apps.apple.com/app/id1586435171) on the iPhone. It needs iOS 26 or later.
+1. Install the free app [Actions](https://apps.apple.com/app/id1586435171) on the iPhone. It needs iOS 26 or later. After you install it, open it once and restart the iPhone. An iOS bug hides its actions until then.
 2. Open the Shortcut file on the iPhone and tap Add Shortcut. It asks two questions:
    - **The address of your API,** such as `https://api.wellbeing.example.com`, without a slash at the end.
    - **Your `HEALTH_TOKEN`,** the value that you set on your server. Do not use the `APP_TOKEN`.
@@ -94,7 +94,7 @@ Health export ─▶ read in the browser
 
 ### Workouts and routes
 
-- **New workouts come through the free [Actions](https://sindresorhus.com/actions) app.** Shortcuts has no action that reads workouts, and this app adds one. It gives the type, the times, the calories and the distance.
+- **New workouts come through the free [Actions](https://sindresorhus.com/actions) app.** Shortcuts has no action that reads workouts, and this app adds one. It gives the type, the times, the calories and the distance. Its code is not public, so you trust its developer. Without it, new workouts come only from a new export.
 - **The export adds the rest:** GPS routes, heart rate, zones, climb and the time without pauses. A workout from the Shortcut never replaces these values.
 - **The browser reads the export.** The file can hold more than 1 GB of text and data that the app does not need. Only one value for each day, the workouts and the routes go to your server.
 - Recognising workouts from the heart rate was tested and rejected. It found about 9 of 10, but could not tell strength training from a walk.
@@ -108,8 +108,9 @@ Health export ─▶ read in the browser
 
 ## Constraints
 
-- **Routes, heart rate and zones of new workouts need a new export.** No Shortcut action gives them.
-- **The Shortcut needs the Actions app and iOS 26.** Without the app, it stops before the workouts. Sleep, exercise, heart values and steps have already arrived.
+- **Routes, heart rate and zones of new workouts need a new export.** The Shortcut does not send them.
+- **Strava is not a source.** Its [API policy](https://www.strava.com/legal/api_policy) allows apps to keep data for 7 days only, and not to combine it with other data.
+- **The Shortcut needs the Actions app and iOS 26.** Without the app, it stops at the workouts, which come last. Everything else has already arrived.
 - **Large amounts of data need a permission.** Turn on “Allow Sharing Large Amounts of Data” for Shortcuts. A week of sleep from an Apple Watch is about 250 entries.
 - **Shortcuts stops at a type without data.** The types before it have already arrived.
 - **A change to the Shortcut needs a Mac,** because Apple signs it there. Run `pnpm shortcut` to write the public file again.

@@ -18,7 +18,7 @@ Routes show where you live and train, so keep the file and the database private.
 
 ## Install the Shortcut
 
-1. Install the free app [Actions](https://apps.apple.com/app/id1586435171) on the iPhone. It needs iOS 26 or later. Shortcuts cannot read workouts without it.
+1. Install the free app [Actions](https://apps.apple.com/app/id1586435171) on the iPhone. It needs iOS 26 or later. Shortcuts cannot read workouts without it. After you install it, open it once and restart the iPhone. An iOS bug hides its actions until then.
 2. On the iPhone, open the Apple Health page of your app and tap Get Wellbeing Sync. You can also use [the file in this repository](../apps/web/public/Wellbeing%20Sync.shortcut). Open the file and tap Add Shortcut.
 3. Answer the two questions: the address of your API, without a slash at the end, and your `HEALTH_TOKEN`. The app shows the address.
 4. Turn on Settings, Apps, Shortcuts, Advanced, Allow Sharing Large Amounts of Data. A week of Apple Watch sleep is about 250 items.
@@ -69,7 +69,7 @@ If the address of the Mac changes, run `pnpm phone` again and send the new file.
 ## Good to know
 
 - The Shortcut sends the last 7 days each time (3 days for calories, which have the most samples), so a missed run repairs itself. New values replace the stored ones, except on the oldest day, which can be incomplete.
-- Shortcuts shows “No Samples Found” and stops when Health has no data of one type in those days. The types before it have already arrived. The order is exercise, sleep, resting heart rate, heart rate variability, steps, workouts, calories.
+- Shortcuts shows “No Samples Found” and stops when Health has no data of one type in those days. The types before it have already arrived. The order is exercise, sleep, resting heart rate, heart rate variability, steps, calories, workouts. Without the Actions app, it stops at the workouts.
 - The Shortcut sends the 20 newest workouts. It counts the time from start to end, with the pauses. The export has the time without them, and it wins.
 - The app knows the English and Portuguese names of the sleep stages. It shows other names as “not counted”. Add them to `sleepKind` in `apps/api/src/health.ts`.
 

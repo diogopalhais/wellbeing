@@ -16,7 +16,7 @@ export function ShortcutSetup({ isNew }: { isNew: boolean }) {
       <p className="secondary">“Wellbeing Sync” sends your new sleep, workouts and daily values. Open this page on your iPhone.</p>
       <ol>
         <li>
-          Install the free app <a href="https://apps.apple.com/app/id1586435171">Actions</a>. Shortcuts cannot read workouts without it.
+          Install the free app <a href="https://apps.apple.com/app/id1586435171">Actions</a>. Shortcuts cannot read workouts without it. Open it once, then restart your iPhone.
         </li>
         <li>
           Get the Shortcut, open the file and tap Add Shortcut.

@@ -114,7 +114,7 @@ function send(field, body) {
   return ['message', 'error'].map((key) => add('getvalueforkey', 'Dictionary Value', { WFDictionaryKey: key, WFInput: input(answer) }))
 }
 
-comment('Wellbeing Sync. Needs the free app Actions, by Sindre Sorhus, to read workouts. Sends sleep, exercise, heart values, steps, workouts and calories from Apple Health to your Wellbeing app. The next two texts are the address and the token of your API.')
+comment('Wellbeing Sync. Needs the free app Actions, by Sindre Sorhus, to read workouts. Sends sleep, exercise, heart values, steps, calories and workouts from Apple Health to your Wellbeing app. The next two texts are the address and the token of your API.')
 /** The iPhone asks these questions when a person adds the Shortcut. Each one fills the text of the next action. */
 const questions = []
 const ask = (Text, DefaultValue) => isPublic && questions.push({ ActionIndex: actions.length, Category: 'Parameter', ParameterKey: 'WFTextActionText', Text, DefaultValue })
@@ -132,12 +132,13 @@ comment('Shortcuts stops at the first type that has no data in these days. The t
 const sleep = send('sleep', columns('Sleep', findSamples('Sleep', 7)))
 const restingHeartRate = send('restingHeartRate', columns('Resting Heart Rate', findSamples('Resting Heart Rate', 7)))
 const heartRateVariability = send('heartRateVariability', columns('Variability', findSamples('Heart Rate Variability', 7)))
-// These two have hundreds of samples a day, so they come last and calories go back fewer days.
+// These two have hundreds of samples a day, so they come after the others and calories go back fewer days.
 const steps = send('steps', columns('Steps', findSamples('Steps', 7)))
-comment('The 20 newest workouts, through the Actions app.')
-const workouts = send('workouts', workoutLines(20))
 const activeCalories = send('activeCalories', columns('Active Calories', findSamples('Active Calories', 3)))
-const results = [exercise, sleep, restingHeartRate, heartRateVariability, steps, workouts, activeCalories]
+// Last, because Shortcuts stops here when the Actions app is missing. Everything else has arrived then.
+comment('The 20 newest workouts, through the Actions app. Without this app, the Shortcut stops here, and everything above has already arrived.')
+const workouts = send('workouts', workoutLines(20))
+const results = [exercise, sleep, restingHeartRate, heartRateVariability, steps, activeCalories, workouts]
 add('showresult', '', { Text: text('Wellbeing\n\n', ...results.flatMap((r, i) => (i ? ['\n', ...r] : r))) })
 
 const folder = mkdtempSync(join(tmpdir(), 'shortcut-'))
