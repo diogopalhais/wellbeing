@@ -1,76 +1,43 @@
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import postgres from 'postgres'
 
-type Value = string | number | null
+export type Value = string | number | boolean | null
+/** SQL and the values of $1, $2 and so on. */
+export type Statement = [sql: string, values?: Value[]]
 
-export class Statement {
-  readonly #db: DatabaseSync
-  readonly #sql: string
-  readonly #values: Value[]
-  constructor(db: DatabaseSync, sql: string, values: Value[] = []) {
-    this.#db = db
-    this.#sql = sql
-    this.#values = values
-  }
-  bind(...values: Value[]) {
-    return new Statement(this.#db, this.#sql, values)
-  }
-  all<T>(): T[] {
-    return this.#db.prepare(this.#sql).all(...this.#values) as T[]
-  }
-  first<T>(): T | null {
-    return this.all<T>()[0] ?? null
-  }
-  run() {
-    this.#db.prepare(this.#sql).run(...this.#values)
+export interface Database {
+  query<T>(sql: string, values?: Value[]): Promise<T[]>
+  /** Runs all statements, or none if one fails. */
+  batch(statements: Statement[]): Promise<void>
+  /** Runs text with several statements and no values. All of them succeed, or none. */
+  script(sql: string): Promise<void>
+  close(): Promise<void>
+}
+
+/** The database of `pnpm dev`, from compose.dev.yaml. */
+export const LOCAL_URL = 'postgres://postgres:dev@127.0.0.1:5436/wellbeing'
+
+export function connect(url: string): Database {
+  const sql = postgres(url, { max: 5, connect_timeout: 10, onnotice: () => {} })
+  return {
+    query: async <T>(text: string, values: Value[] = []) => [...(await sql.unsafe(text, values))] as T[],
+    batch: async (statements) => {
+      await sql.begin((tx) => statements.map(([text, values = []]) => tx.unsafe(text, values)))
+    },
+    script: async (text) => {
+      await sql.unsafe(text).simple()
+    },
+    close: () => sql.end({ timeout: 2 }),
   }
 }
 
-/** One SQLite file. One person writes to it, so a separate database server has no advantage. */
-export class Database {
-  readonly #db: DatabaseSync
-  constructor(path: string) {
-    if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
-    this.#db = new DatabaseSync(path)
-    this.#db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;')
-    this.#migrate()
-  }
-  prepare(sql: string) {
-    return new Statement(this.#db, sql)
-  }
-  exec(sql: string) {
-    this.#db.exec(sql)
-  }
-  /** Runs all statements, or none if one fails. */
-  batch(statements: Statement[]) {
-    this.#transaction(() => {
-      for (const s of statements) s.run()
-    })
-  }
-  close() {
-    this.#db.close()
-  }
-  #transaction(work: () => void) {
-    this.#db.exec('BEGIN IMMEDIATE')
-    try {
-      work()
-      this.#db.exec('COMMIT')
-    } catch (e) {
-      this.#db.exec('ROLLBACK')
-      throw e
-    }
-  }
-  /** Runs each file in `migrations` once, in order. SQLite keeps the number of the last one in the database file. */
-  #migrate() {
-    const folder = join(import.meta.dirname, '../migrations')
-    const files = readdirSync(folder).filter((f) => f.endsWith('.sql')).sort()
-    const { user_version: done } = this.#db.prepare('PRAGMA user_version').get() as { user_version: number }
-    files.slice(done).forEach((file, i) =>
-      this.#transaction(() => {
-        this.#db.exec(readFileSync(join(folder, file), 'utf8'))
-        this.#db.exec(`PRAGMA user_version = ${done + i + 1}`)
-      }),
-    )
+/** Runs each file in `migrations` once, in order. */
+export async function migrate(db: Database) {
+  const folder = join(import.meta.dirname, '../migrations')
+  await db.script('CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY)')
+  const done = new Set((await db.query<{ name: string }>('SELECT name FROM migrations')).map((m) => m.name))
+  for (const name of (await readdir(folder)).filter((f) => f.endsWith('.sql')).sort()) {
+    if (!done.has(name)) await db.script(`${await readFile(join(folder, name), 'utf8')};\nINSERT INTO migrations (name) VALUES ('${name}');`)
   }
 }

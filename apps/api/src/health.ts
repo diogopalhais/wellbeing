@@ -4,7 +4,7 @@
  * The source is only shown to the person.
  */
 
-import type { HealthReceipt, HealthType } from './types.ts'
+import type { HealthReceipt, HealthType, Workout } from './types.ts'
 
 export class HealthFormatError extends Error {}
 
@@ -195,5 +195,78 @@ export function describeSamples(type: HealthType, sent: string): Omit<HealthRece
     return { ...receipt, days: Object.fromEntries(parseHealth(type, sent)), error: null }
   } catch (e) {
     return { ...receipt, days: {}, error: e instanceof HealthFormatError ? e.message : String(e) }
+  }
+}
+
+/** Names that differ from those in the Health export, in English and Portuguese. The first match counts. */
+const WORKOUT_NAMES: [RegExp, string][] = [
+  [/functional|funcional/i, 'FunctionalStrengthTraining'],
+  [/strength|forca|musculacao/i, 'TraditionalStrengthTraining'],
+  [/\brun\b|running|corrida|correr/i, 'Running'],
+  [/\bwalk\b|walking|caminhada|caminhar/i, 'Walking'],
+  [/hike|hiking|trilho|montanhismo/i, 'Hiking'],
+  [/cycl|\bbike\b|ciclismo|bicicleta/i, 'Cycling'],
+  [/swim|natacao/i, 'Swimming'],
+  [/\brow(ing|er)?\b|remo/i, 'Rowing'],
+]
+
+/** Apple's name for a workout, such as TraditionalStrengthTraining for “Traditional Strength Training”. */
+export function workoutType(name: string): string {
+  const plain = name.normalize('NFD').replace(/\p{M}/gu, '').replace(/^HKWorkoutActivityType/, '').replace(/(?<=[a-z])(?=[A-Z])/g, ' ')
+  const known = WORKOUT_NAMES.find(([pattern]) => pattern.test(plain))
+  if (known) return known[1]
+  const words = plain.match(/[A-Za-z]+/g) ?? ['Other']
+  return words.map((w) => w[0].toUpperCase() + w.slice(1)).join('').slice(0, 60)
+}
+
+const KM: Record<string, number> = { km: 1, m: 0.001, mi: 1.609344, yd: 0.0009144, ft: 0.0003048 }
+
+/** Kilometres. Without a unit, a value that would mean more than 150 km/h is in metres. */
+function parseDistance(text: string, minutes: number, line: string): number | null {
+  if (!text) return null
+  const amount = parseAmount(text.replace(/(?<=\d)[\s\u00a0](?=\d)/g, ''), line)
+  const unit = /[a-z]+/i.exec(text)?.[0].toLowerCase()
+  const km = unit ? amount * (KM[unit] ?? 1) : amount > (minutes / 60) * 150 ? amount / 1000 : amount
+  return km > 0 ? Number(km.toFixed(2)) : null
+}
+
+/** One workout on each line, from the Actions app: start, end, type, source, calories and distance, with tabs between them. */
+export function parseWorkouts(text: string): Omit<Workout, 'hasRoute'>[] {
+  return splitLines(text).map((line) => {
+    const [startText = '', endText = '', name = '', , calories = '', distance = ''] = line.split('\t').map((p) => p.trim())
+    const start = parseTime(startText, line)
+    const end = parseTime(endText, line)
+    if (end.instant < start.instant) throw new HealthFormatError(`The end is before the start in the line "${line}"`)
+    const minutes = Number(((end.instant - start.instant) / 60_000).toFixed(1))
+    const wall = new Date(start.wall).toISOString()
+    return {
+      id: new Date(start.instant).toISOString().replace(/[-:]|\.\d+/g, ''),
+      type: workoutType(name),
+      date: wall.slice(0, 10),
+      time: wall.slice(11, 16),
+      minutes,
+      distanceKm: parseDistance(distance, minutes, line),
+      calories: calories ? Math.round(parseAmount(calories, line) / (/kj/i.test(calories) ? 4.184 : 1)) || null : null,
+      averageHeartRate: null,
+      maxHeartRate: null,
+      climbM: null,
+      indoor: /indoor|interior/i.test(name),
+      zones: null,
+    }
+  })
+}
+
+/** Like describeSamples, for workouts. */
+export function describeWorkouts(text: string): Omit<HealthReceipt, 'at'> {
+  const all = splitLines(text).map((line) => {
+    const [start = '', end = '', value = '', source = '', ...rest] = line.split('\t').map((p) => p.trim())
+    return { value: [value, ...rest].filter(Boolean).join(', '), start, end, source, counted: true }
+  })
+  const receipt = { count: all.length, skipped: 0, samples: all.slice(0, SHOWN), days: {} }
+  try {
+    parseWorkouts(text)
+    return { ...receipt, error: null }
+  } catch (e) {
+    return { ...receipt, error: e instanceof HealthFormatError ? e.message : String(e) }
   }
 }

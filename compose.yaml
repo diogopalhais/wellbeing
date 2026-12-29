@@ -1,5 +1,5 @@
-# The API for Coolify (Docker Compose) or any other host with Docker.
-# Coolify gives these variables to the container, and adds the domain and the certificate to port 3000.
+# The API and its database, for Coolify (Docker Compose) or any other host with Docker.
+# Coolify gives these variables to the containers, and adds the domain and the certificate to port 3000 of `api`.
 services:
   api:
     build:
@@ -10,10 +10,26 @@ services:
       APP_TOKEN: ${APP_TOKEN}
       HEALTH_TOKEN: ${HEALTH_TOKEN}
       CORS_ORIGINS: ${CORS_ORIGINS}
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/wellbeing
     expose:
       - "3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: wellbeing
     volumes:
-      - data:/data
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d wellbeing"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
 volumes:
-  data:
+  postgres:

@@ -8,7 +8,7 @@ A private wellbeing tracker for one person, on your own server. You record mood,
 
 ## Try it
 
-You need Node.js 24 and pnpm.
+You need Node.js 24, pnpm and Docker, which runs the local database.
 
 ```bash
 pnpm install
@@ -21,17 +21,17 @@ pnpm dev      # http://localhost:5174, access token: dev
 ## Use it yourself
 
 1. [Deploy your own copy](docs/deployment.md): the API on Coolify, the web app on Cloudflare.
-2. [Send your Apple Health data](docs/apple-health.md): an iPhone Shortcut for new data, and one import for your history.
+2. [Send your Apple Health data](docs/apple-health.md): import your history in the web app, and use an iPhone Shortcut for new sleep, workouts and daily values.
 
 Your copy needs no change in the code. The addresses and tokens are settings.
 
 ## How it works
 
 ```text
-iPhone Shortcut ──┐
-                  ├─ HEALTH_TOKEN ─▶ API (Hono, Node.js) ─▶ one SQLite file
-Health export ────┘                       ▲
-Web app (static, React) ── APP_TOKEN ─────┘
+iPhone Shortcut ───────── HEALTH_TOKEN ─▶ API (Hono, Node.js) ─▶ Postgres
+                                              ▲
+Web app (static, React) ─ APP_TOKEN ──────────┘
+Health export ─▶ read in the browser
 ```
 
 - `apps/web`: the web app
@@ -42,9 +42,9 @@ Web app (static, React) ── APP_TOKEN ─────┘
 ### One person
 
 - **No accounts.** There is one user, so there is no sign-up, no password and no list of users. For a second person, deploy a second copy.
-- **Two tokens.** `APP_TOKEN` can read and change everything. `HEALTH_TOKEN` can only add Apple Health data, so a person who takes it from the Shortcut cannot read anything.
+- **Two tokens.** `APP_TOKEN` can read and change everything. `HEALTH_TOKEN` can only send Apple Health data, so a person who takes it from the Shortcut cannot read anything.
 - **No limit on attempts.** The API starts in production only with two different tokens of 32 characters or more, which nobody can guess.
-- **SQLite.** One person writes a few times a day. One file needs no database server and no password, and is simple to copy.
+- **Postgres.** It runs in its own container next to the API, and only the API can reach it. The usual tools can back it up and read it.
 
 ### Static web app, separate API
 
@@ -63,7 +63,7 @@ Web app (static, React) ── APP_TOKEN ─────┘
 
 ### Apple Health
 
-- **A Shortcut, because a web page cannot read Apple Health.** A separate iPhone app would need Xcode and a paid developer account, or a new installation every 7 days.
+- **A Shortcut for new data, because a web page cannot read Apple Health.** A separate iPhone app would need Xcode and a paid developer account, or a new installation every 7 days.
 - **You start it yourself.** Health is locked while the iPhone is locked, so a Shortcut at a fixed time often fails. It sends the last 7 days each time, so a missed run repairs itself.
 - **Health data is read-only in the app.** Apple Health is the only source, so the two can never disagree. How well you slept stays a question, because Health does not know it.
 - **You can see what arrived.** The Apple Health page shows the received lines and explains data that it cannot read.
@@ -72,8 +72,10 @@ Web app (static, React) ── APP_TOKEN ─────┘
 
 ### Workouts and routes
 
-- Workouts and GPS routes come from the file that the Health app exports.
-- The import runs on your computer. It sends one value for each day, the workouts and the routes. The export itself never leaves your computer.
+- **New workouts come through the free [Actions](https://sindresorhus.com/actions) app.** Shortcuts has no action that reads workouts, and this app adds one. It gives the type, the times, the calories and the distance.
+- **The export adds the rest:** GPS routes, heart rate, zones, climb and the time without pauses. A workout from the Shortcut never replaces these values.
+- **The browser reads the export.** The file can hold more than 1 GB of text and data that the app does not need. Only one value for each day, the workouts and the routes go to your server.
+- Recognising workouts from the heart rate was tested and rejected. It found about 9 of 10, but could not tell strength training from a walk.
 - Routes are drawn as a line without a street map, so no map company learns where you live. The line has the colour of your mood that day.
 - The import removes route points that change the line by less than 4 metres.
 
@@ -84,13 +86,13 @@ Web app (static, React) ── APP_TOKEN ─────┘
 
 ## Constraints
 
-- **Shortcuts cannot read workouts or routes.** New ones need a new export from the Health app.
+- **Routes, heart rate and zones of new workouts need a new export.** No Shortcut action gives them.
+- **The Shortcut needs the Actions app and iOS 26.** Without the app, it stops before the workouts. Sleep, exercise, heart values and steps have already arrived.
 - **Large amounts of data need a permission.** Turn on “Allow Sharing Large Amounts of Data” for Shortcuts. A week of sleep from an Apple Watch is about 250 entries.
 - **Shortcuts stops at a type without data.** The types before it have already arrived.
 - **The Shortcut must be made on a Mac,** because Apple signs it there. It then runs on the iPhone.
 - **Sleep stages are known in English and Portuguese.** Shortcuts sends them in the language of the iPhone. You can add another language in `sleepKind` in `apps/api/src/health.ts`.
 - **Days follow one time zone in the history import,** the one of your computer. Workouts use the time zone where they took place.
-- **Run one copy of the API,** because the database is one file.
 - **The database is not encrypted.** Someone with access to your server can read it.
 - **It is not a medical device.** It gives no advice and no diagnosis.
 

@@ -28,4 +28,5 @@ jobs:
         env:
           APP_TOKEN: placeholder
           HEALTH_TOKEN: placeholder
+          POSTGRES_PASSWORD: placeholder
           CORS_ORIGINS: https://wellbeing.example.com

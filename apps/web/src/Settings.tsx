@@ -17,7 +17,7 @@ export function Settings({ state, status, onHealth, onSignOut }: { state: State;
       <dl>
         <div>
           <dt>Apple Health</dt>
-          <dd>{synced ? `Updated ${synced}` : 'Not connected. The setup guide is in docs/apple-health.md.'}</dd>
+          <dd>{synced ? `Updated ${synced}` : 'Nothing has arrived from your iPhone yet'}</dd>
         </div>
         <div>
           <dt>Your entries</dt>
@@ -34,7 +34,7 @@ export function Settings({ state, status, onHealth, onSignOut }: { state: State;
         </dl>
       </details>
       <button className="soft wide" onClick={onHealth}>
-        See Apple Health data
+        Apple Health and import
       </button>
       <button className="soft wide" onClick={() => download(state)}>
         Download my data

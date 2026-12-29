@@ -63,6 +63,10 @@ export interface State {
 export const HEALTH_TYPES = ['exercise', 'sleep', 'restingHeartRate', 'heartRateVariability', 'steps', 'activeCalories'] as const
 export type HealthType = (typeof HEALTH_TYPES)[number]
 
+/** Workouts have their own table, but arrive in the same way. */
+export const SENT_TYPES = [...HEALTH_TYPES, 'workouts'] as const
+export type SentType = (typeof SENT_TYPES)[number]
+
 /** The latest Apple Health data of one type, as it arrived. */
 export interface HealthReceipt {
   /** ISO time. */
@@ -78,4 +82,4 @@ export interface HealthReceipt {
   error: string | null
 }
 
-export type HealthLog = Record<HealthType, HealthReceipt | null>
+export type HealthLog = Record<SentType, HealthReceipt | null>

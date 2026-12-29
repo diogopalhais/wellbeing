@@ -1,11 +1,19 @@
-import type { HealthLog, HealthReceipt } from '@wellbeing/api/types'
+import type { HealthLog, HealthReceipt, SentType } from '@wellbeing/api/types'
 import { ChevronLeft } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { formatDate } from './dates'
-import { MEASURES, type Measure } from './measures'
+import { Import } from './Import'
+import { MEASURES } from './measures'
 import type { Store } from './store'
 
 const time = (iso: string) => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
+/** What the Shortcut can send. Workouts have no value for each day. */
+const SENT: Shown[] = [{ type: 'workouts', label: 'Workouts', format: String }, ...MEASURES]
+interface Shown {
+  type: SentType
+  label: string
+  format: (value: number) => string
+}
 const isTime = (text: string) => !Number.isNaN(Date.parse(text))
 
 /** Shows the latest Apple Health data as it arrived. It checks for new data while it is open. */
@@ -23,7 +31,7 @@ export function Health({ store }: { store: Store }) {
         const next = await healthLog()
         if (!active) return
         setFailed(false)
-        const version = MEASURES.map((m) => next[m.type]?.at).join()
+        const version = SENT.map((m) => next[m.type]?.at).join()
         if (version === last) return
         // The days on the other screens change too.
         if (last) retry()
@@ -54,21 +62,22 @@ export function Health({ store }: { store: Store }) {
           <ChevronLeft aria-hidden />
         </a>
       </header>
-      {log && MEASURES.every((m) => !log[m.type]) && <p className="card secondary">Nothing has arrived yet.</p>}
+      {log && SENT.every((m) => !log[m.type]) && <p className="card secondary">Nothing has arrived from the Shortcut yet.</p>}
+      <Import store={store} />
       <div className="health-types">
-        {MEASURES.map((m) => log?.[m.type] && <Receipt key={m.type} measure={m} receipt={log[m.type]!} />)}
+        {SENT.map((m) => log?.[m.type] && <Receipt key={m.type} measure={m} receipt={log[m.type]!} />)}
       </div>
     </div>
   )
 }
 
-const NOTES: Partial<Record<Measure['type'], string>> = {
+const NOTES: Partial<Record<SentType, string>> = {
   sleep: 'A night counts for the day that you wake up.',
   steps: 'Where your iPhone and your Watch overlap, only the higher count is used, so this can differ a little from the Health app.',
   activeCalories: 'Where two devices overlap, only the higher value is used, so this can differ a little from the Health app.',
 }
 
-function Receipt({ measure: { type, label, format }, receipt: { at, count, skipped, samples, days, error } }: { measure: Measure; receipt: HealthReceipt }) {
+function Receipt({ measure: { type, label, format }, receipt: { at, count, skipped, samples, days, error } }: { measure: Shown; receipt: HealthReceipt }) {
   const dates = Object.keys(days).sort().reverse()
   return (
     <section className="card" aria-label={label}>

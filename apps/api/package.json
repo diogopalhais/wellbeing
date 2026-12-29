@@ -3,18 +3,21 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./types": "./src/types.ts"
+    "./types": "./src/types.ts",
+    "./health": "./src/health.ts"
   },
   "scripts": {
-    "dev": "APP_TOKEN=${APP_TOKEN:-dev} HEALTH_TOKEN=${HEALTH_TOKEN:-dev-health} node --watch-path=src src/server.ts",
+    "dev": "docker compose -f ../../compose.dev.yaml up -d --wait && APP_TOKEN=${APP_TOKEN:-dev} HEALTH_TOKEN=${HEALTH_TOKEN:-dev-health} node --watch-path=src src/server.ts",
     "start": "node src/server.ts",
     "typecheck": "tsc -p ."
   },
   "dependencies": {
     "@hono/node-server": "^2.2.0",
-    "hono": "^4.13.13"
+    "hono": "^4.13.13",
+    "postgres": "^3.4.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.5"
+    "@types/node": "^26.6.5",
+    "@electric-sql/pglite": "^0.6.4"
   }
 }

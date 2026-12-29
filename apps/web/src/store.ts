@@ -1,4 +1,5 @@
 import type { Day, DayEntry, Habit, HealthLog, State } from '@wellbeing/api/types'
+import type { HealthExport } from './export'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 /** The API can have its own address. Without one, it is at the address of the web app. */
@@ -19,13 +20,15 @@ class ApiError extends Error {
     readonly status: number,
   ) {
     super(message)
+    this.name = 'ApiError'
   }
 }
 
-async function request<T>(token: string, method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(token: string, method: string, path: string, body?: unknown, keepalive = method !== 'GET'): Promise<T> {
   const res = await fetch(`${API_URL}/api${path}`, {
     method,
-    keepalive: method !== 'GET',
+    // The browser finishes these requests when the page closes, but only small ones.
+    keepalive,
     headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   })
@@ -33,6 +36,8 @@ async function request<T>(token: string, method: string, path: string, body?: un
   if (!res.ok) throw new ApiError((data as { error?: string } | null)?.error ?? `The server answered ${res.status}`, res.status)
   return data as T
 }
+
+const chunks = <T>(all: T[], size: number) => Array.from({ length: Math.ceil(all.length / size) }, (_, i) => all.slice(i * size, (i + 1) * size))
 
 export const emptyDay = (date: string): Day => ({
   date,
@@ -171,6 +176,18 @@ export function useStore(token: string, onSignedOut: () => void) {
       },
       workoutRoute: (id: string) => request<[number, number][]>(token, 'GET', `/workouts/${id}/route`),
       healthLog: () => request<HealthLog>(token, 'GET', '/health-log'),
+      /** Sends an export in parts. It is safe to send twice. */
+      async importHealth({ days, workouts }: HealthExport, onProgress: (done: number) => void) {
+        const parts = [
+          ...days.flatMap(({ type, days: all }) => chunks(all, 500).map((part) => ['/health-days', { type, days: Object.fromEntries(part) }] as const)),
+          ...chunks(workouts, 25).map((part) => ['/workouts', { workouts: part }] as const),
+        ]
+        for (const [i, [path, body]] of parts.entries()) {
+          onProgress(i / parts.length)
+          await request(token, 'POST', path, body, false)
+        }
+        void load()
+      },
       /** Waits for the server, because the server creates the id. */
       async addHabit(name: string) {
         const habit = await request<Habit>(token, 'POST', '/habits', { name })
@@ -178,7 +195,7 @@ export function useStore(token: string, onSignedOut: () => void) {
         setState((s) => s && { ...s, habits: [...s.habits, habit] })
       },
     }),
-    [send, token],
+    [send, token, load],
   )
 
   const retry = useCallback(() => void flush().then(load), [flush, load])

@@ -13,7 +13,8 @@ const actions = []
 /** Adds an action and returns a reference to its result. */
 function add(name, output, parameters) {
   const UUID = randomUUID().toUpperCase()
-  actions.push({ WFWorkflowActionIdentifier: `is.workflow.actions.${name}`, WFWorkflowActionParameters: { UUID, ...parameters } })
+  // The name of an action from another app starts with the name of that app.
+  actions.push({ WFWorkflowActionIdentifier: name.startsWith('com.') ? name : `is.workflow.actions.${name}`, WFWorkflowActionParameters: { UUID, ...parameters } })
   return { Type: 'ActionOutput', OutputUUID: UUID, OutputName: output }
 }
 const input = (value) => ({ Value: value, WFSerializationType: 'WFTextTokenAttachment' })
@@ -67,6 +68,36 @@ function columns(name, samples) {
   })
 }
 
+/**
+ * The newest workouts, one on each line, with tabs between the fields. Shortcuts cannot read workouts, but the free Actions app can.
+ * This needs a loop: a column would skip the empty fields, such as the distance of strength training.
+ */
+function workoutLines(limit) {
+  const app = 'com.sindresorhus.Actions'
+  const found = add(`${app}.WorkoutAppEntity`, 'Workouts', {
+    AppIntentDescriptor: { TeamIdentifier: 'YG56YK5RN5', BundleIdentifier: app, Name: 'Actions', AppIntentIdentifier: 'WorkoutAppEntity', ActionRequiresAppInstallation: true },
+    WFContentItemInputParameter: 'Library',
+    WFContentItemFilter: {
+      Value: { WFActionParameterFilterPrefix: 1, WFActionParameterFilterTemplates: [], WFContentPredicateBoundedDate: false },
+      WFSerializationType: 'WFContentPredicateTableTemplate',
+    },
+    WFContentItemLimitEnabled: true,
+    WFContentItemLimitNumber: limit,
+  })
+  const GroupingIdentifier = randomUUID().toUpperCase()
+  add('repeat.each', '', { GroupingIdentifier, WFControlFlowMode: 0, WFInput: input(found) })
+  const field = (name, ...more) => ({
+    Type: 'Variable',
+    VariableName: 'Repeat Item',
+    Aggrandizements: [{ Type: 'WFPropertyVariableAggrandizement', PropertyName: name, PropertyUserInfo: { WFLinkEntityContentPropertyUserInfoPropertyIdentifier: name } }, ...more],
+  })
+  const iso = { Type: 'WFDateFormatVariableAggrandizement', WFDateFormatStyle: 'ISO 8601', WFISO8601IncludeTime: true }
+  const fields = [field('startDate', iso), field('endDate', iso), field('workoutType'), field('sourceName'), field('activeCalories'), field('totalDistance')]
+  add('gettext', 'Text', { WFTextActionText: text(...fields.flatMap((f, i) => (i ? ['\t', f] : [f]))) })
+  const lines = add('repeat.each', 'Repeat Results', { GroupingIdentifier, WFControlFlowMode: 2 })
+  return add('text.combine', 'Combined Text', { text: input(lines), WFTextSeparator: 'New Lines' })
+}
+
 const comment = (WFCommentActionText) => add('comment', '', { WFCommentActionText })
 /** Sends one type and returns what the server says about it. */
 function send(field, body) {
@@ -81,7 +112,7 @@ function send(field, body) {
   return ['message', 'error'].map((key) => add('getvalueforkey', 'Dictionary Value', { WFDictionaryKey: key, WFInput: input(answer) }))
 }
 
-comment('Sends sleep, exercise, heart values, steps and calories from Apple Health to your Wellbeing app. The first two texts are the address and the token of the app.')
+comment('Needs the free app Actions, by Sindre Sorhus, to read workouts. Sends sleep, exercise, heart values, steps, workouts and calories from Apple Health to your Wellbeing app. The first two texts are the address and the token of the app.')
 const server = add('gettext', 'Text', { WFTextActionText: address.replace(/\/$/, ''), CustomOutputName: 'Address' })
 server.OutputName = 'Address'
 const secret = add('gettext', 'Text', { WFTextActionText: token, CustomOutputName: 'Token' })
@@ -96,8 +127,10 @@ const restingHeartRate = send('restingHeartRate', columns('Resting Heart Rate', 
 const heartRateVariability = send('heartRateVariability', columns('Variability', findSamples('Heart Rate Variability', 7)))
 // These two have hundreds of samples a day, so they come last and calories go back fewer days.
 const steps = send('steps', columns('Steps', findSamples('Steps', 7)))
+comment('The 20 newest workouts, through the Actions app.')
+const workouts = send('workouts', workoutLines(20))
 const activeCalories = send('activeCalories', columns('Active Calories', findSamples('Active Calories', 3)))
-const results = [exercise, sleep, restingHeartRate, heartRateVariability, steps, activeCalories]
+const results = [exercise, sleep, restingHeartRate, heartRateVariability, steps, workouts, activeCalories]
 add('showresult', '', { Text: text(...results.flatMap((r, i) => (i ? ['\n', ...r] : r))) })
 
 const folder = mkdtempSync(join(tmpdir(), 'shortcut-'))

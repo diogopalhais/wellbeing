@@ -7,9 +7,8 @@
     "dev": "pnpm --parallel --filter @wellbeing/web --filter @wellbeing/api dev",
     "build": "pnpm --filter @wellbeing/web build",
     "phone": "node apps/api/scripts/phone.mjs",
-    "sample": "node apps/api/scripts/sample.mjs",
+    "sample": "docker compose -f compose.dev.yaml up -d --wait && node apps/api/scripts/sample.mjs",
     "test": "vitest run",
-    "import-health": "node apps/api/scripts/import-health.mjs",
     "typecheck": "pnpm -r typecheck",
     "deploy:web": "node scripts/deploy-web.mjs"
   },

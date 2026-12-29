@@ -1,13 +1,13 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import { Database } from '../src/db'
 import { api, type Env } from '../src/index'
 import type { State } from '../src/types'
+import { memoryDatabase } from './memory'
 
 // Runs the API against a real, in-memory database.
-const env: Env = { DB: new Database(':memory:'), APP_TOKEN: 'app', HEALTH_TOKEN: 'health' }
+const env: Env = { DB: await memoryDatabase(), APP_TOKEN: 'app', HEALTH_TOKEN: 'health' }
 afterAll(() => env.DB.close())
 beforeEach(async () => {
-  env.DB.batch(['habit_marks', 'habits', 'days', 'meta', 'workouts'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)))
+  await env.DB.script('DELETE FROM habit_marks; DELETE FROM habits; DELETE FROM days; DELETE FROM meta; DELETE FROM workouts')
 })
 
 const call = (method: string, path: string, body?: unknown, token = 'app') =>
@@ -131,8 +131,20 @@ describe('workouts', () => {
   it('refuses bad workouts, and does not let the Health token read a route', async () => {
     for (const change of [{ id: 'x' }, { date: '2026-02-30' }, { minutes: -1 }, { route: [[100, 0]] }, { zones: ['a'] }]) expect((await send({ ...run, ...change })).status).toBeGreaterThanOrEqual(400)
     expect((await state()).workouts).toEqual([])
-    expect((await send(run, 'app')).status).toBe(401)
+    expect((await send(run, 'nope')).status).toBe(401)
     expect((await call('GET', `/workouts/${run.id}/route`, undefined, 'health')).status).toBe(401)
     expect((await call('GET', `/workouts/${run.id}/route`)).status).toBe(404)
+  })
+  it('adds new workouts from the Shortcut, and keeps what only the export knows', async () => {
+    await send({ ...run, averageHeartRate: 150, calories: null, route: [[10.1, 20.1], [10.2, 20.2]] })
+    const lines = ['2026-03-02T09:00:01+01:00\t2026-03-02T09:35:00+01:00\tRunning\tWatch\t400 kcal\t5,6 km', '2026-03-03T19:00:00+01:00\t2026-03-03T19:45:00+01:00\tTraditional Strength Training\tWatch\t250,4 kcal\t']
+    const res = await call('POST', '/health-samples', { workouts: lines.join('\n') }, 'health')
+    expect(await res.json()).toMatchObject({ message: 'Workouts: 2 workouts received.' })
+    expect((await state()).workouts).toMatchObject([
+      { id: '20260303T180000Z', type: 'TraditionalStrengthTraining', date: '2026-03-03', time: '19:00', minutes: 45, calories: 250, distanceKm: null, hasRoute: false },
+      { id: run.id, minutes: 30.5, distanceKm: 5.5, averageHeartRate: 150, calories: 400, zones: run.zones, hasRoute: true },
+    ])
+    expect(await (await call('GET', '/health-log')).json()).toMatchObject({ workouts: { count: 2, error: null } })
+    expect((await call('POST', '/health-samples', { workouts: 'yesterday\ttoday\tRunning' }, 'health')).status).toBe(422)
   })
 })

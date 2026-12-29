@@ -1,13 +1,17 @@
 // Fills the local database with 80 days of invented data, to see the app in use. It never contacts a server.
 // `pnpm sample` adds the data. `pnpm sample clear` removes everything from the local database.
-import { join } from 'node:path'
-import { Database } from '../src/db.ts'
+import { connect, LOCAL_URL, migrate } from '../src/db.ts'
 
-const db = new Database(process.env.DB_PATH || join(import.meta.dirname, '../data/wellbeing.sqlite'))
-const sql = (commands) => db.exec(commands)
+const url = process.env.DATABASE_URL || LOCAL_URL
+if (!['127.0.0.1', 'localhost'].includes(new URL(url).hostname)) throw new Error('This replaces all data, so it only works with a database on this computer.')
+const db = connect(url)
+await migrate(db)
 
-sql('DELETE FROM habit_marks; DELETE FROM habits; DELETE FROM days; DELETE FROM workouts; DELETE FROM meta;')
-if (process.argv[2] === 'clear') process.exit()
+await db.script('DELETE FROM habit_marks; DELETE FROM habits; DELETE FROM days; DELETE FROM workouts; DELETE FROM meta;')
+if (process.argv[2] === 'clear') {
+  await db.close()
+  process.exit()
+}
 
 let seed = 42
 const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
@@ -41,10 +45,11 @@ for (let i = 80; i >= 1; i--) {
   values.days.push(`('${date}', ${mood}, ${energy}, ${stress}, ${rating(3 + rested + (random() - 0.5))}, ${sleep}, ${exercise}, ${Math.round(3500 + exercise * 90 + (walked ? 2500 : 0))}, ${180 + exercise * 9}, ${Math.round(57 - rested * 3)}, ${Math.round(48 + rested * 8 - stress)}, '${note}')`)
   habits.forEach((_, h) => (h === 1 ? walked : random() < 0.55) && values.marks.push(`('sample-${h}', '${date}')`))
 }
-sql(
+await db.script(
   `INSERT INTO habits (id, name, created_at) VALUES ${habits.map((name, h) => `('sample-${h}', '${name}', '2026-01-0${h + 1}')`).join(', ')};
-   INSERT INTO days (date, mood, energy, stress, sleep_quality, health_sleep_minutes, health_exercise_minutes, steps, active_calories, resting_heart_rate, heart_rate_variability, note) VALUES ${values.days.join(', ')};
+   INSERT INTO days (date, mood, energy, stress, sleep_quality, sleep_minutes, exercise_minutes, steps, active_calories, resting_heart_rate, heart_rate_variability, note) VALUES ${values.days.join(', ')};
    INSERT INTO habit_marks (habit_id, date) VALUES ${values.marks.join(', ')};
    INSERT INTO meta (key, value) VALUES ('last_health_sync', '${new Date().toISOString()}');`,
 )
 console.log(`Added ${values.days.length} sample days to the local database.`)
+await db.close()

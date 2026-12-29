@@ -1,8 +1,8 @@
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
-import type { Database } from './db.ts'
-import { describeSamples, HealthFormatError, parseHealth, parseSleep } from './health.ts'
-import { HEALTH_TYPES, type Day, type HealthLog, type HealthReceipt, type HealthType, type State, type Workout } from './types.ts'
+import type { Database, Statement } from './db.ts'
+import { describeSamples, describeWorkouts, HealthFormatError, parseHealth, parseSleep, parseWorkouts } from './health.ts'
+import { HEALTH_TYPES, SENT_TYPES, type Day, type HealthLog, type HealthReceipt, type HealthType, type SentType, type State, type Workout } from './types.ts'
 
 export interface Env {
   DB: Database
@@ -22,8 +22,8 @@ const COLUMNS = {
 type Field = keyof typeof COLUMNS
 
 const HEALTH_COLUMNS: Record<HealthType, string> = {
-  sleep: 'health_sleep_minutes',
-  exercise: 'health_exercise_minutes',
+  sleep: 'sleep_minutes',
+  exercise: 'exercise_minutes',
   steps: 'steps',
   activeCalories: 'active_calories',
   restingHeartRate: 'resting_heart_rate',
@@ -77,34 +77,36 @@ async function readObject(req: { json(): Promise<unknown> }): Promise<Record<str
 
 export const api = new Hono<{ Bindings: Env }>().basePath('/api')
 
+const HEALTH_PATHS = ['/api/health-samples', '/api/health-days', '/api/workouts']
+
 api.use('*', async (c, next) => {
-  const isHealth = c.req.method === 'POST' && ['/api/health-samples', '/api/health-days', '/api/workouts'].includes(c.req.path)
-  const expected = isHealth ? c.env.HEALTH_TOKEN : c.env.APP_TOKEN
-  if (!expected) throw new HTTPException(503, { message: `${isHealth ? 'HEALTH_TOKEN' : 'APP_TOKEN'} is not set on the server` })
+  const { APP_TOKEN, HEALTH_TOKEN } = c.env
+  if (!APP_TOKEN || !HEALTH_TOKEN) throw new HTTPException(503, { message: 'APP_TOKEN or HEALTH_TOKEN is not set on the server' })
   const header = c.req.header('Authorization') ?? ''
   const token = header.startsWith('Bearer ') ? header.slice(7) : ''
-  if (!token || !(await sameToken(token, expected))) throw new HTTPException(401, { message: 'Invalid or missing token' })
+  const isHealth = c.req.method === 'POST' && HEALTH_PATHS.includes(c.req.path)
+  // The web app also imports Health data, so its token works everywhere.
+  const accepted = await Promise.all([APP_TOKEN, ...(isHealth ? [HEALTH_TOKEN] : [])].map((t) => sameToken(token, t)))
+  if (!accepted.includes(true)) throw new HTTPException(401, { message: 'Invalid or missing token' })
   await next()
   c.header('Cache-Control', 'no-store')
 })
 
 api.get('/state', async (c) => {
   const { DB } = c.env
-  const habits = DB.prepare('SELECT id, name, archived FROM habits ORDER BY created_at, id').all<{ id: string; name: string; archived: number }>()
-  const workouts = DB.prepare('SELECT data, route IS NOT NULL AS hasRoute FROM workouts ORDER BY id DESC').all<{ data: string; hasRoute: number }>()
-  const state: State = {
-    days: DB.prepare(
-      `SELECT date, mood, energy, stress, sleep_quality AS sleepQuality,
-              health_sleep_minutes AS sleepMinutes, health_exercise_minutes AS exerciseMinutes,
-              steps, active_calories AS activeCalories, resting_heart_rate AS restingHeartRate,
-              heart_rate_variability AS heartRateVariability, note
+  const [days, workouts, habits, marks, sync] = await Promise.all([
+    DB.query<Day>(
+      `SELECT date, mood, energy, stress, sleep_quality AS "sleepQuality", sleep_minutes AS "sleepMinutes", exercise_minutes AS "exerciseMinutes",
+              steps, active_calories AS "activeCalories", resting_heart_rate AS "restingHeartRate",
+              heart_rate_variability AS "heartRateVariability", note
        FROM days ORDER BY date`,
-    ).all<Day>(),
-    workouts: workouts.map((w) => ({ ...JSON.parse(w.data), hasRoute: w.hasRoute === 1 })),
-    habits: habits.map((h) => ({ ...h, archived: h.archived === 1 })),
-    marks: DB.prepare('SELECT habit_id AS habitId, date FROM habit_marks ORDER BY date').all<State['marks'][number]>(),
-    lastHealthSync: DB.prepare("SELECT value FROM meta WHERE key = 'last_health_sync'").first<{ value: string }>()?.value ?? null,
-  }
+    ),
+    DB.query<{ data: Workout; hasRoute: boolean }>('SELECT data, route IS NOT NULL AS "hasRoute" FROM workouts ORDER BY id DESC'),
+    DB.query<State['habits'][number]>('SELECT id, name, archived FROM habits ORDER BY created_at, id'),
+    DB.query<State['marks'][number]>('SELECT habit_id AS "habitId", date FROM habit_marks ORDER BY date'),
+    DB.query<{ value: string }>("SELECT value FROM meta WHERE key = 'last_health_sync'"),
+  ])
+  const state: State = { days, workouts: workouts.map((w) => ({ ...w.data, hasRoute: w.hasRoute })), habits, marks, lastHealthSync: sync[0]?.value ?? null }
   return c.json(state)
 })
 
@@ -117,36 +119,35 @@ api.patch('/days/:date', async (c) => {
   if (unknown) throw bad(`Unknown field "${unknown}"`, 422)
   const columns = (fields as Field[]).map((f) => COLUMNS[f])
   const values = (fields as Field[]).map((f) => validField(f, body[f]))
-  c.env.DB.prepare(
-    `INSERT INTO days (date, ${columns.join(', ')}) VALUES (?${', ?'.repeat(columns.length)})
+  await c.env.DB.query(
+    `INSERT INTO days (date, ${columns.join(', ')}) VALUES ($1${columns.map((_, i) => `, $${i + 2}`).join('')})
      ON CONFLICT (date) DO UPDATE SET ${columns.map((col) => `${col} = excluded.${col}`).join(', ')}`,
+    [date, ...values],
   )
-    .bind(date, ...values)
-    .run()
   return c.json({ ok: true })
 })
 
-function requireHabit(db: Database, id: string) {
-  if (!(db.prepare('SELECT 1 FROM habits WHERE id = ?').bind(id).first())) throw bad('No such habit', 404)
+async function requireHabit(db: Database, id: string) {
+  if (!(await db.query('SELECT 1 FROM habits WHERE id = $1', [id])).length) throw bad('No such habit', 404)
 }
 
 api.put('/days/:date/habits/:id', async (c) => {
   const date = validDate(c.req.param('date'))
-  requireHabit(c.env.DB, c.req.param('id'))
-  c.env.DB.prepare('INSERT OR IGNORE INTO habit_marks (habit_id, date) VALUES (?, ?)').bind(c.req.param('id'), date).run()
+  await requireHabit(c.env.DB, c.req.param('id'))
+  await c.env.DB.query('INSERT INTO habit_marks (habit_id, date) VALUES ($1, $2) ON CONFLICT DO NOTHING', [c.req.param('id'), date])
   return c.json({ ok: true })
 })
 
 api.delete('/days/:date/habits/:id', async (c) => {
   const date = validDate(c.req.param('date'))
-  c.env.DB.prepare('DELETE FROM habit_marks WHERE habit_id = ? AND date = ?').bind(c.req.param('id'), date).run()
+  await c.env.DB.query('DELETE FROM habit_marks WHERE habit_id = $1 AND date = $2', [c.req.param('id'), date])
   return c.json({ ok: true })
 })
 
 api.post('/habits', async (c) => {
   const name = validName((await readObject(c.req)).name)
   const id = crypto.randomUUID()
-  c.env.DB.prepare('INSERT INTO habits (id, name, created_at) VALUES (?, ?, ?)').bind(id, name, new Date().toISOString()).run()
+  await c.env.DB.query('INSERT INTO habits (id, name) VALUES ($1, $2)', [id, name])
   return c.json({ id, name, archived: false }, 201)
 })
 
@@ -154,8 +155,8 @@ api.post('/habits', async (c) => {
 api.patch('/habits/:id', async (c) => {
   const { archived } = await readObject(c.req)
   if (typeof archived !== 'boolean') throw bad('archived must be true or false', 422)
-  requireHabit(c.env.DB, c.req.param('id'))
-  c.env.DB.prepare('UPDATE habits SET archived = ? WHERE id = ?').bind(archived ? 1 : 0, c.req.param('id')).run()
+  await requireHabit(c.env.DB, c.req.param('id'))
+  await c.env.DB.query('UPDATE habits SET archived = $1 WHERE id = $2', [archived, c.req.param('id')])
   return c.json({ ok: true })
 })
 
@@ -167,25 +168,39 @@ const SAMPLES_MAX = 1_000_000
  */
 api.post('/health-samples', async (c) => {
   const body = await readObject(c.req)
-  const sent = HEALTH_TYPES.filter((type) => type in body).map((type) => {
+  const sent = SENT_TYPES.filter((type) => type in body).map((type) => {
     const value = body[type]
     if (typeof value !== 'string' || value.length > SAMPLES_MAX) throw bad(`${type} must be text with one sample on each line`, 422)
     return { type, text: value.trim() }
   })
-  if (!sent.length) throw bad(`Send at least one of ${HEALTH_TYPES.join(', ')}`, 422)
-  const setMeta = (key: string, value: string) =>
-    c.env.DB.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').bind(key, value)
+  if (!sent.length) throw bad(`Send at least one of ${SENT_TYPES.join(', ')}`, 422)
+  const setMeta = (key: string, value: string): Statement => ['INSERT INTO meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = excluded.value', [key, value]]
   const at = new Date().toISOString()
   // Store what arrived before the values, so the app can also show data that it cannot read.
-  c.env.DB.batch(sent.map(({ type, text }) => setMeta(`health_receipt_${type}`, JSON.stringify({ at, ...describeSamples(type, text) } satisfies HealthReceipt))))
+  await c.env.DB.batch(
+    sent.map(({ type, text }) =>
+      setMeta(`health_receipt_${type}`, JSON.stringify({ at, ...(type === 'workouts' ? describeWorkouts(text) : describeSamples(type, text)) } satisfies HealthReceipt)),
+    ),
+  )
 
-  const read = sent.map(({ type, text }) => ({ type, days: parseHealth(type, text) }))
-  c.env.DB.batch([...read.flatMap(({ type, days }) => replaceDays(c.env.DB, type, days)), setMeta('last_health_sync', at)])
+  const workouts = parseWorkouts(sent.find((s) => s.type === 'workouts')?.text ?? '').map((w) => validWorkout(w).workout)
+  const read = sent.flatMap(({ type, text }) => (type === 'workouts' ? [] : [{ type, days: parseHealth(type, text) }]))
+  await c.env.DB.batch([
+    ...read.flatMap(({ type, days }) => replaceDays(type, days)),
+    // The Shortcut knows less than the Health export, so it only adds what is missing.
+    ...(await withStoredIds(c.env.DB, workouts)).map((w): Statement => [
+      `INSERT INTO workouts (id, data) VALUES ($1, $2::text::jsonb)
+       ON CONFLICT (id) DO UPDATE SET data = excluded.data || jsonb_strip_nulls(workouts.data)`,
+      [w.id, JSON.stringify(w)],
+    ]),
+    setMeta('last_health_sync', at),
+  ])
   const ignored = parseSleep(sent.find((s) => s.type === 'sleep')?.text ?? '').ignored
-  const count = (days: number) => (days === 0 ? 'Health sent nothing' : days === 1 ? '1 day received' : `${days} days received`)
+  const count = (n: number, one: string) => (n === 0 ? 'Health sent nothing' : `${n} ${one}${n === 1 ? '' : 's'} received`)
   return c.json({
     message: [
-      ...read.map(({ type, days }) => `${HEALTH_NAMES[type]}: ${count(days.size)}.`),
+      ...read.map(({ type, days }) => `${HEALTH_NAMES[type]}: ${count(days.size, 'day')}.`),
+      ...('workouts' in body ? [`Workouts: ${count(workouts.length, 'workout')}.`] : []),
       ...(ignored.length ? [`Sleep names not recognised: ${ignored.join(', ')}.`] : []),
     ].join(' '),
     days: Object.fromEntries(read.map(({ type, days }) => [type, Object.fromEntries(days)])),
@@ -206,26 +221,25 @@ const HEALTH_NAMES: Record<HealthType, string> = {
 function mergeIncomplete(type: HealthType) {
   const column = HEALTH_COLUMNS[type]
   const isAverage = type === 'restingHeartRate' || type === 'heartRateVariability'
-  return isAverage ? `COALESCE(${column}, excluded.${column})` : `MAX(COALESCE(${column}, 0), excluded.${column})`
+  return isAverage ? `COALESCE(days.${column}, excluded.${column})` : `GREATEST(days.${column}, excluded.${column})`
 }
 
 /**
  * Apple Health is the source, so its values replace the stored ones, and a day that Health skips becomes empty.
  * The oldest day in a request can be cut short.
  */
-function replaceDays(db: Database, type: HealthType, days: Map<string, number>) {
+function replaceDays(type: HealthType, days: Map<string, number>): Statement[] {
   const column = HEALTH_COLUMNS[type]
   const dates = [...days.keys()].sort()
   if (!dates.length) return []
   const [oldest, newest] = [dates[0], dates[dates.length - 1]]
   const limit = type === 'sleep' || type === 'exercise' ? DAY_MINUTES : Infinity
   return [
-    db.prepare(`UPDATE days SET ${column} = NULL WHERE date > ? AND date < ?`).bind(oldest, newest),
-    ...dates.map((date) =>
-      db
-        .prepare(`INSERT INTO days (date, ${column}) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET ${column} = ${date === oldest ? mergeIncomplete(type) : `excluded.${column}`}`)
-        .bind(date, Math.min(days.get(date)!, limit)),
-    ),
+    [`UPDATE days SET ${column} = NULL WHERE date > $1 AND date < $2`, [oldest, newest]],
+    ...dates.map((date): Statement => [
+      `INSERT INTO days (date, ${column}) VALUES ($1, $2) ON CONFLICT (date) DO UPDATE SET ${column} = ${date === oldest ? mergeIncomplete(type) : `excluded.${column}`}`,
+      [date, Math.min(days.get(date)!, limit)],
+    ]),
   ]
 }
 
@@ -240,12 +254,13 @@ api.post('/health-days', async (c) => {
   if (!entries.length || entries.length > 500) throw bad('days must hold 1 to 500 dates', 422)
   const column = HEALTH_COLUMNS[type as HealthType]
   const newest = entries.at(-1)![0]
-  c.env.DB.batch(
-    entries.map(([date, value]) => {
+  await c.env.DB.batch(
+    entries.map(([date, value]): Statement => {
       if (!isNumber(value, 1_000_000)) throw bad(`The value of ${date} is not valid`, 422)
-      return c.env.DB.prepare(
-        `INSERT INTO days (date, ${column}) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET ${column} = ${date === newest ? mergeIncomplete(type as HealthType) : `excluded.${column}`}`,
-      ).bind(validDate(date), Math.round(value))
+      return [
+        `INSERT INTO days (date, ${column}) VALUES ($1, $2) ON CONFLICT (date) DO UPDATE SET ${column} = ${date === newest ? mergeIncomplete(type as HealthType) : `excluded.${column}`}`,
+        [validDate(date), Math.round(value)],
+      ]
     }),
   )
   return c.json({ ok: true })
@@ -253,12 +268,12 @@ api.post('/health-days', async (c) => {
 
 /** The latest Apple Health data as it arrived. */
 api.get('/health-log', async (c) => {
-  const results = c.env.DB.prepare("SELECT key, value FROM meta WHERE key LIKE 'health_receipt_%'").all<{ key: string; value: string }>()
-  const read = (type: HealthType): HealthReceipt | null => {
-    const row = results.find((r) => r.key === `health_receipt_${type}`)
+  const rows = await c.env.DB.query<{ key: string; value: string }>("SELECT key, value FROM meta WHERE key LIKE 'health_receipt_%'")
+  const read = (type: SentType): HealthReceipt | null => {
+    const row = rows.find((r) => r.key === `health_receipt_${type}`)
     return row ? JSON.parse(row.value) : null
   }
-  return c.json(Object.fromEntries(HEALTH_TYPES.map((type) => [type, read(type)])) as HealthLog)
+  return c.json(Object.fromEntries(SENT_TYPES.map((type) => [type, read(type)])) as HealthLog)
 })
 
 const isNumber = (v: unknown, max: number): v is number => typeof v === 'number' && v >= 0 && v <= max
@@ -302,26 +317,39 @@ function validWorkout(input: unknown): { workout: Omit<Workout, 'hasRoute'>; rou
   }
 }
 
+const startOf = (id: string) => Date.parse(id.replace(/^(....)(..)(..T..)(..)/, '$1-$2-$3:$4:'))
+
+/** Health keeps parts of a second. The export and the Shortcut can round them differently, so a start 1 second away is the same workout. */
+async function withStoredIds<T extends { id: string }>(db: Database, workouts: T[]): Promise<T[]> {
+  if (!workouts.length) return []
+  const stored = new Map((await db.query<{ id: string }>('SELECT id FROM workouts')).map(({ id }) => [startOf(id), id]))
+  return workouts.map((w) => {
+    const start = startOf(w.id)
+    return { ...w, id: stored.get(start) ?? stored.get(start - 1000) ?? stored.get(start + 1000) ?? w.id }
+  })
+}
+
 /** Workouts from the Health export. The same workout can arrive again: it replaces the stored one, but a missing route does not delete a stored route. */
 api.post('/workouts', async (c) => {
   const { workouts } = await readObject(c.req)
   if (!Array.isArray(workouts) || !workouts.length || workouts.length > 50) throw bad('workouts must be a list of 1 to 50 workouts', 422)
-  c.env.DB.batch(
-    workouts.map(validWorkout).map(({ workout, route }) =>
-      c.env.DB.prepare(
-        `INSERT INTO workouts (id, date, data, route) VALUES (?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET date = excluded.date, data = excluded.data, route = COALESCE(excluded.route, route)`,
-      ).bind(workout.id, workout.date, JSON.stringify(workout), route),
-    ),
+  const valid = workouts.map(validWorkout)
+  const stored = await withStoredIds(c.env.DB, valid.map((v) => v.workout))
+  await c.env.DB.batch(
+    stored.map((workout, i) => [
+      `INSERT INTO workouts (id, data, route) VALUES ($1, $2::text::jsonb, $3::text::jsonb)
+       ON CONFLICT (id) DO UPDATE SET data = excluded.data, route = COALESCE(excluded.route, workouts.route)`,
+      [workout.id, JSON.stringify(workout), valid[i].route],
+    ]),
   )
   return c.json({ ok: true })
 })
 
 /** Points as [latitude, longitude]. */
 api.get('/workouts/:id/route', async (c) => {
-  const row = c.env.DB.prepare('SELECT route FROM workouts WHERE id = ?').bind(c.req.param('id')).first<{ route: string | null }>()
+  const [row] = await c.env.DB.query<{ route: [number, number][] | null }>('SELECT route FROM workouts WHERE id = $1', [c.req.param('id')])
   if (!row?.route) throw bad('No route for this workout', 404)
-  return c.json(JSON.parse(row.route))
+  return c.json(row.route)
 })
 
 api.onError((err, c) => {

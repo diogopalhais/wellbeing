@@ -3,7 +3,7 @@ name: Deploy web
 on:
   push:
     branches: [main]
-    paths: [apps/web/**, apps/api/src/types.ts, pnpm-lock.yaml, scripts/deploy-web.mjs, .github/workflows/deploy-web.yml]
+    paths: [apps/web/**, apps/api/src/types.ts, apps/api/src/health.ts, pnpm-lock.yaml, scripts/deploy-web.mjs, .github/workflows/deploy-web.yml]
   workflow_dispatch:
 permissions:
   contents: read

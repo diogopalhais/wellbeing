@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeSamples, HealthFormatError, parseAverages, parseExercise, parseSleep, parseTotals } from '../src/health'
+import { describeSamples, HealthFormatError, parseAverages, parseExercise, parseSleep, parseTotals, parseWorkouts, workoutType } from '../src/health'
 
 describe('parseSleep', () => {
   it('counts overlapping samples from two devices once, on the day of waking', () => {
@@ -89,4 +89,15 @@ it('turns heart rate variability in seconds into milliseconds', () => {
 
 it('averages heart values per day', () => {
   expect(Object.fromEntries(parseAverages('40|2026-12-28T01:00:00Z\n51|2026-12-28T05:00:00Z\n60|2026-12-27T05:00:00Z'))).toEqual({ '2026-12-28': 46, '2026-12-27': 60 })
+})
+
+describe('workouts from the Shortcut', () => {
+  it('gives each name the type that the Health export uses', () => {
+    const names = ['Running', 'Outdoor Run', 'traditionalStrengthTraining', 'Functional Strength Training', 'Musculação', 'Ciclismo', 'Table Tennis', 'HKWorkoutActivityTypeYoga', '🏋️']
+    expect(names.map(workoutType)).toEqual(['Running', 'Running', 'TraditionalStrengthTraining', 'FunctionalStrengthTraining', 'TraditionalStrengthTraining', 'Cycling', 'TableTennis', 'Yoga', 'Other'])
+  })
+  it('reads distances with and without a unit', () => {
+    const km = (distance: string) => parseWorkouts(`2026-03-02T08:00:00Z\t2026-03-02T08:30:00Z\tRunning\tWatch\t\t${distance}`)[0].distanceKm
+    expect(['5.2 km', '5,2 km', '5200 m', '5200.4', '5.2', '2 mi', '0', ''].map(km)).toEqual([5.2, 5.2, 5.2, 5.2, 5.2, 3.22, null, null])
+  })
 })
