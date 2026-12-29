@@ -165,7 +165,17 @@ function SaveNotice({ store }: { store: ReturnType<typeof useStore> }) {
       </div>
     )
   }
-  if (store.status !== 'failed') return null
+  if (store.status !== 'failed') {
+    if (!store.loadError) return null
+    return (
+      <div className="notice" role="status">
+        <span>{store.loadError} You see the data from your last visit.</span>
+        <button className="quiet" onClick={store.retry}>
+          Try again
+        </button>
+      </div>
+    )
+  }
   return (
     <div className="notice" role="alert">
       <span>Not sent yet. Your changes are safe on this device.</span>

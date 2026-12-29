@@ -12,6 +12,8 @@ data/
 *.sqlite*
 .phone/
 *.shortcut
+# The public Shortcut holds no token
+!apps/web/public/*.shortcut
 *.zip
 *.gpx
 export*.xml

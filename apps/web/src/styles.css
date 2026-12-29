@@ -1525,3 +1525,43 @@ progress::-moz-progress-bar {
     background: var(--fill-hover);
   }
 }
+
+/* Setup of the Shortcut */
+
+.setup summary {
+  font-weight: 500;
+}
+.setup > p {
+  margin-top: 12px;
+}
+.setup ol {
+  display: grid;
+  gap: 16px;
+  margin: 16px 0 0;
+  padding-left: 22px;
+}
+.setup li::marker {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.setup li > .soft {
+  display: grid;
+  align-items: center;
+  width: fit-content;
+  margin-top: 10px;
+  text-decoration: none;
+}
+.setup code {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.setup a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+/* An old copy of the data is not an error. */
+.notice[role='status'] {
+  color: var(--ink-2);
+}

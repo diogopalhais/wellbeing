@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 /** The API can have its own address. Without one, it is at the address of the web app. */
 const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
+export const apiAddress = () => API_URL || location.origin
+/** The latest data, so the app opens at once and also without a connection. Signing out removes it. */
+const STATE_KEY = 'wellbeing.state.1'
 const TOKEN_KEY = 'wellbeing.token'
 const QUEUE_KEY = 'wellbeing.queue'
 
@@ -58,7 +61,10 @@ export function useToken() {
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY))
   const save = useCallback((next: string | null) => {
     if (next) localStorage.setItem(TOKEN_KEY, next)
-    else localStorage.removeItem(TOKEN_KEY)
+    else {
+      localStorage.removeItem(TOKEN_KEY)
+      localStorage.removeItem(STATE_KEY)
+    }
     setToken(next)
   }, [])
   return [token, save] as const
@@ -71,7 +77,7 @@ export type SaveStatus = 'saved' | 'saving' | 'failed'
  * so a lost connection or a closed tab does not lose an entry.
  */
 export function useStore(token: string, onSignedOut: () => void) {
-  const [state, setState] = useState<State | null>(null)
+  const [state, setState] = useState<State | null>(() => JSON.parse(localStorage.getItem(STATE_KEY) ?? 'null'))
   const [loadError, setLoadError] = useState<string | null>(null)
   const [status, setStatus] = useState<SaveStatus>('saved')
   const [rejected, setRejected] = useState<string | null>(null)
@@ -81,6 +87,24 @@ export function useStore(token: string, onSignedOut: () => void) {
   const edits = useRef(0)
 
   const persist = () => localStorage.setItem(QUEUE_KEY, JSON.stringify(queue.current))
+
+  useEffect(() => {
+    if (!state) return
+    const save = () => {
+      try {
+        localStorage.setItem(STATE_KEY, JSON.stringify(state))
+      } catch {
+        // The storage is full. The app works without this copy, and an old one must not stay.
+        localStorage.removeItem(STATE_KEY)
+      }
+    }
+    const id = setTimeout(save, 400)
+    window.addEventListener('pagehide', save)
+    return () => {
+      clearTimeout(id)
+      window.removeEventListener('pagehide', save)
+    }
+  }, [state])
 
   const load = useCallback(async () => {
     const before = edits.current

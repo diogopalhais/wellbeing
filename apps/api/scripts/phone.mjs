@@ -21,8 +21,8 @@ mkdirSync(folder, { recursive: true })
 const config = join(folder, 'config.json')
 const saved = existsSync(config) ? JSON.parse(readFileSync(config, 'utf8')) : {}
 const token = saved.token ?? randomBytes(24).toString('base64url')
-const shortcut = join(folder, 'Send Health.shortcut')
-execFileSync(process.execPath, [join(import.meta.dirname, 'shortcut.mjs'), address, token, shortcut], { stdio: ['ignore', 'inherit', 'ignore'] })
+const shortcut = join(folder, 'Wellbeing Sync.shortcut')
+execFileSync(process.execPath, [join(import.meta.dirname, 'shortcut.mjs'), shortcut, address, token], { stdio: ['ignore', 'inherit', 'ignore'] })
 writeFileSync(config, JSON.stringify({ token }), { mode: 0o600 })
 
 const allowed = (header = '') => {

@@ -1,13 +1,15 @@
 // Builds the iPhone Shortcut that sends Apple Health data to the API, and signs it so an iPhone accepts it.
-// Usage: node scripts/shortcut.mjs <address> <token> [output file]
+// `pnpm shortcut` writes the public file. It holds no address and no token: the iPhone asks for them when a person adds it.
+// `node shortcut.mjs <file> <address> <token>` puts them in the file. Do not share that one.
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-const [address, token, file = 'Send Health.shortcut'] = process.argv.slice(2)
-if (!address || !token) throw new Error('Usage: node scripts/shortcut.mjs <address> <token> [output file]')
+const NAME = 'Wellbeing Sync.shortcut'
+const [file = join(import.meta.dirname, '../../web/public', NAME), address = '', token = ''] = process.argv.slice(2)
+const isPublic = !token
 
 const actions = []
 /** Adds an action and returns a reference to its result. */
@@ -112,9 +114,14 @@ function send(field, body) {
   return ['message', 'error'].map((key) => add('getvalueforkey', 'Dictionary Value', { WFDictionaryKey: key, WFInput: input(answer) }))
 }
 
-comment('Needs the free app Actions, by Sindre Sorhus, to read workouts. Sends sleep, exercise, heart values, steps, workouts and calories from Apple Health to your Wellbeing app. The first two texts are the address and the token of the app.')
+comment('Wellbeing Sync. Needs the free app Actions, by Sindre Sorhus, to read workouts. Sends sleep, exercise, heart values, steps, workouts and calories from Apple Health to your Wellbeing app. The next two texts are the address and the token of your API.')
+/** The iPhone asks these questions when a person adds the Shortcut. Each one fills the text of the next action. */
+const questions = []
+const ask = (Text, DefaultValue) => isPublic && questions.push({ ActionIndex: actions.length, Category: 'Parameter', ParameterKey: 'WFTextActionText', Text, DefaultValue })
+ask('What is the address of your Wellbeing API? The Apple Health page of the app shows it.', 'https://')
 const server = add('gettext', 'Text', { WFTextActionText: address.replace(/\/$/, ''), CustomOutputName: 'Address' })
 server.OutputName = 'Address'
+ask('What is your HEALTH_TOKEN? It is one of the variables of the API. Do not use the APP_TOKEN.', '')
 const secret = add('gettext', 'Text', { WFTextActionText: token, CustomOutputName: 'Token' })
 secret.OutputName = 'Token'
 
@@ -131,7 +138,7 @@ comment('The 20 newest workouts, through the Actions app.')
 const workouts = send('workouts', workoutLines(20))
 const activeCalories = send('activeCalories', columns('Active Calories', findSamples('Active Calories', 3)))
 const results = [exercise, sleep, restingHeartRate, heartRateVariability, steps, workouts, activeCalories]
-add('showresult', '', { Text: text(...results.flatMap((r, i) => (i ? ['\n', ...r] : r))) })
+add('showresult', '', { Text: text('Wellbeing\n\n', ...results.flatMap((r, i) => (i ? ['\n', ...r] : r))) })
 
 const folder = mkdtempSync(join(tmpdir(), 'shortcut-'))
 try {
@@ -143,8 +150,9 @@ try {
       WFWorkflowClientVersion: '2700.0.4',
       WFWorkflowMinimumClientVersion: 900,
       WFWorkflowMinimumClientVersionString: '900',
-      WFWorkflowIcon: { WFWorkflowIconStartColor: 4274264319, WFWorkflowIconGlyphNumber: 59446 },
-      WFWorkflowImportQuestions: [],
+      // Yellow, with the smiling eyes of the app's logo. Shortcuts accepts only its own icons.
+      WFWorkflowIcon: { WFWorkflowIconStartColor: 4274264319, WFWorkflowIconGlyphNumber: 61535 },
+      WFWorkflowImportQuestions: questions,
       WFWorkflowInputContentItemClasses: [],
       WFWorkflowOutputContentItemClasses: [],
       WFWorkflowTypes: [],
@@ -152,8 +160,8 @@ try {
     }),
   )
   execFileSync('plutil', ['-convert', 'binary1', unsigned])
-  // This mode signs with your own Apple Account, so only you and your contacts can open the file.
-  execFileSync('shortcuts', ['sign', '--mode', 'people-who-know-me', '--input', unsigned, '--output', resolve(file)], { stdio: ['ignore', 'inherit', 'inherit'], timeout: 60_000 })
+  // With “anyone”, Apple signs the file and it names no person. The other mode names your Apple Account, and only you and your contacts can open the file.
+  execFileSync('shortcuts', ['sign', '--mode', isPublic ? 'anyone' : 'people-who-know-me', '--input', unsigned, '--output', resolve(file)], { stdio: ['ignore', 'inherit', 'inherit'], timeout: 60_000 })
   console.log(`Created ${resolve(file)} with ${actions.length} actions.`)
 } finally {
   rmSync(folder, { recursive: true })

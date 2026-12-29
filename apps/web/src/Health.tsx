@@ -3,6 +3,7 @@ import { ChevronLeft } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { formatDate } from './dates'
 import { Import } from './Import'
+import { ShortcutSetup } from './ShortcutSetup'
 import { MEASURES } from './measures'
 import type { Store } from './store'
 
@@ -55,14 +56,14 @@ export function Health({ store }: { store: Store }) {
         <div>
           <h1>Apple Health</h1>
           <p className="secondary" role="status">
-            {failed ? 'The server did not answer. Trying again…' : 'Run “Send Health” on your iPhone. New data appears here.'}
+            {failed ? 'The server did not answer. Trying again…' : 'Run “Wellbeing Sync” on your iPhone. New data appears here.'}
           </p>
         </div>
         <a className="icon" href="#" aria-label="Back to today">
           <ChevronLeft aria-hidden />
         </a>
       </header>
-      {log && SENT.every((m) => !log[m.type]) && <p className="card secondary">Nothing has arrived from the Shortcut yet.</p>}
+      {log && <ShortcutSetup isNew={SENT.every((m) => !log[m.type])} />}
       <Import store={store} />
       <div className="health-types">
         {SENT.map((m) => log?.[m.type] && <Receipt key={m.type} measure={m} receipt={log[m.type]!} />)}

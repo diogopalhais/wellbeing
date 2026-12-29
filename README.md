@@ -1,3 +1,5 @@
+<img alt="" src="brand/svg/icon.svg" width="72">
+
 # Wellbeing
 
 <a href="https://github.com/diogopalhais/wellbeing/actions/workflows/ci.yml"><img alt="CI status" src="https://shieldcn.dev/github/ci/diogopalhais/wellbeing.svg?workflow=ci.yml&mode=dark&variant=secondary"></a> <a href="LICENSE"><img alt="MIT license" src="https://shieldcn.dev/github/license/diogopalhais/wellbeing.svg?mode=dark&variant=secondary"></a> <a href="docs/deployment.md"><img alt="Self-hosted" src="https://shieldcn.dev/badge/self--hosted-1%20person.svg?mode=dark&variant=secondary"></a>
@@ -21,9 +23,24 @@ pnpm dev      # http://localhost:5174, access token: dev
 ## Use it yourself
 
 1. [Deploy your own copy](docs/deployment.md): the API on Coolify, the web app on Cloudflare.
-2. [Send your Apple Health data](docs/apple-health.md): import your history in the web app, and use an iPhone Shortcut for new sleep, workouts and daily values.
+2. **Put the app on your Home Screen.** On the iPhone, open it in Safari, tap Share, then Add to Home Screen. Sign in with your `APP_TOKEN`.
+3. **Import your history.** In the app, open Settings, Apple Health and import, and choose the export of the Health app.
+4. **Add the iPhone Shortcut** for new sleep, workouts and daily values, as described below.
 
 Your copy needs no change in the code. The addresses and tokens are settings.
+
+### The iPhone Shortcut
+
+[**Wellbeing Sync**](https://github.com/diogopalhais/wellbeing/raw/main/apps/web/public/Wellbeing%20Sync.shortcut) is ready to use. It holds no address and no token. Your copy of the app also offers it, on the Apple Health page.
+
+1. Install the free app [Actions](https://apps.apple.com/app/id1586435171) on the iPhone. It needs iOS 26 or later.
+2. Open the Shortcut file on the iPhone and tap Add Shortcut. It asks two questions:
+   - **The address of your API,** such as `https://api.wellbeing.example.com`, without a slash at the end.
+   - **Your `HEALTH_TOKEN`,** the value that you set on your server. Do not use the `APP_TOKEN`.
+3. In Settings, Apps, Shortcuts, Advanced, turn on Allow Sharing Large Amounts of Data.
+4. Run it and allow access when the iPhone asks.
+
+[The Apple Health guide](docs/apple-health.md) explains how to run it automatically and what it sends.
 
 ## How it works
 
@@ -51,7 +68,9 @@ Health export ─▶ read in the browser
 - The web app is only files, so it needs no server and has no secrets in it.
 - The API accepts browser requests only from the addresses in `CORS_ORIGINS`. The web app may contact only itself and the API.
 - Node.js runs the TypeScript files directly, so the API has no build step.
+- **Installable, and it opens without a connection.** The device keeps the app and your latest data. Signing out removes the data.
 - Changes appear at once. The browser keeps the unsent ones and sends them when the connection returns. Every change is safe to send twice.
+- A new version starts when the app opens, never while you use it.
 
 ### A day is a shape
 
@@ -64,6 +83,7 @@ Health export ─▶ read in the browser
 ### Apple Health
 
 - **A Shortcut for new data, because a web page cannot read Apple Health.** A separate iPhone app would need Xcode and a paid developer account, or a new installation every 7 days.
+- **The public Shortcut asks for your address and token** when you add it. So one file works for everyone, and nobody needs a Mac.
 - **You start it yourself.** Health is locked while the iPhone is locked, so a Shortcut at a fixed time often fails. It sends the last 7 days each time, so a missed run repairs itself.
 - **Health data is read-only in the app.** Apple Health is the only source, so the two can never disagree. How well you slept stays a question, because Health does not know it.
 - **You can see what arrived.** The Apple Health page shows the received lines and explains data that it cannot read.
@@ -90,7 +110,8 @@ Health export ─▶ read in the browser
 - **The Shortcut needs the Actions app and iOS 26.** Without the app, it stops before the workouts. Sleep, exercise, heart values and steps have already arrived.
 - **Large amounts of data need a permission.** Turn on “Allow Sharing Large Amounts of Data” for Shortcuts. A week of sleep from an Apple Watch is about 250 entries.
 - **Shortcuts stops at a type without data.** The types before it have already arrived.
-- **The Shortcut must be made on a Mac,** because Apple signs it there. It then runs on the iPhone.
+- **A change to the Shortcut needs a Mac,** because Apple signs it there. Run `pnpm shortcut` to write the public file again.
+- **The Shortcut has an icon from Apple.** Shortcuts accepts no other icons, so it uses the one closest to the logo.
 - **Sleep stages are known in English and Portuguese.** Shortcuts sends them in the language of the iPhone. You can add another language in `sleepKind` in `apps/api/src/health.ts`.
 - **Days follow one time zone in the history import,** the one of your computer. Workouts use the time zone where they took place.
 - **The database is not encrypted.** Someone with access to your server can read it.

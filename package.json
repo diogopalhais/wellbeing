@@ -10,7 +10,8 @@
     "sample": "docker compose -f compose.dev.yaml up -d --wait && node apps/api/scripts/sample.mjs",
     "test": "vitest run",
     "typecheck": "pnpm -r typecheck",
-    "deploy:web": "node scripts/deploy-web.mjs"
+    "deploy:web": "node scripts/deploy-web.mjs",
+    "shortcut": "node apps/api/scripts/shortcut.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
