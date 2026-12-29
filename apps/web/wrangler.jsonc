@@ -3,7 +3,8 @@
   // Only static files. The address of your copy comes from WEB_DOMAIN in `pnpm deploy:web`.
   "name": "wellbeing",
   "compatibility_date": "2026-09-01",
-  "assets": { "directory": "./dist", "not_found_handling": "single-page-application" },
+  // A missing file must give an error. With the start page in its place, a browser could keep that page as a script for a year.
+  "assets": { "directory": "./dist", "not_found_handling": "none" },
   "workers_dev": false,
   "preview_urls": false
 }
