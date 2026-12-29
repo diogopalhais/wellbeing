@@ -1,6 +1,6 @@
 # Wellbeing
 
-<a href="https://github.com/diogopalhais/wellbeing/actions/workflows/ci.yml"><img alt="CI status" src="https://shieldcn.dev/github/ci/diogopalhais/wellbeing.svg?workflow=ci.yml&variant=secondary&mode=dark"></a> <a href="LICENSE"><img alt="MIT license" src="https://shieldcn.dev/github/license/diogopalhais/wellbeing.svg?variant=secondary&mode=dark"></a> <a href="docs/deployment.md"><img alt="Self-hosted" src="https://shieldcn.dev/badge/self--hosted-1%20person.svg?variant=secondary&mode=dark"></a>
+<a href="https://github.com/diogopalhais/wellbeing/actions/workflows/ci.yml"><img alt="CI status" src="https://shieldcn.dev/github/ci/diogopalhais/wellbeing.svg?workflow=ci.yml&mode=dark&variant=secondary"></a> <a href="LICENSE"><img alt="MIT license" src="https://shieldcn.dev/github/license/diogopalhais/wellbeing.svg?mode=dark&variant=secondary"></a> <a href="docs/deployment.md"><img alt="Self-hosted" src="https://shieldcn.dev/badge/self--hosted-1%20person.svg?mode=dark&variant=secondary"></a>
 
 A private wellbeing tracker for one person, on your own server. You record mood, energy, stress, sleep quality, habits and a note. Sleep, exercise, steps, heart values and workouts come from Apple Health. The app then shows how they relate.
 
