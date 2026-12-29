@@ -111,7 +111,7 @@ Health export ─▶ read in the browser
 - **Large amounts of data need a permission.** Turn on “Allow Sharing Large Amounts of Data” for Shortcuts. A week of sleep from an Apple Watch is about 250 entries.
 - **Shortcuts stops at a type without data.** The types before it have already arrived.
 - **A change to the Shortcut needs a Mac,** because Apple signs it there. Run `pnpm shortcut` to write the public file again.
-- **The Shortcut has an icon from Apple.** Shortcuts accepts no other icons, so it uses the one closest to the logo.
+- **The Shortcut has an icon from Apple.** Shortcuts accepts no other icons, so it uses its yellow heart, which is the closest to the logo.
 - **Sleep stages are known in English and Portuguese.** Shortcuts sends them in the language of the iPhone. You can add another language in `sleepKind` in `apps/api/src/health.ts`.
 - **Days follow one time zone in the history import,** the one of your computer. Workouts use the time zone where they took place.
 - **The database is not encrypted.** Someone with access to your server can read it.

@@ -150,8 +150,8 @@ try {
       WFWorkflowClientVersion: '2700.0.4',
       WFWorkflowMinimumClientVersion: 900,
       WFWorkflowMinimumClientVersionString: '900',
-      // Yellow, with the smiling eyes of the app's logo. Shortcuts accepts only its own icons.
-      WFWorkflowIcon: { WFWorkflowIconStartColor: 4274264319, WFWorkflowIconGlyphNumber: 61535 },
+      // Yellow, with a heart like the app's logo. Shortcuts accepts only its own icons.
+      WFWorkflowIcon: { WFWorkflowIconStartColor: 4274264319, WFWorkflowIconGlyphNumber: 59481 },
       WFWorkflowImportQuestions: questions,
       WFWorkflowInputContentItemClasses: [],
       WFWorkflowOutputContentItemClasses: [],

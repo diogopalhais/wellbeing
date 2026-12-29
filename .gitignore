@@ -18,3 +18,6 @@ data/
 *.gpx
 export*.xml
 .dev.vars
+
+# Logo ideas that were not chosen
+brand/drafts/
